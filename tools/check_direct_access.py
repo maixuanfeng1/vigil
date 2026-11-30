@@ -91,7 +91,7 @@ def unknown(label):
     wait_for(lambda: dashboard('Unknown', False), label)
 
 
-def compare(label, state):
+def compare(label, state, timeout=45):
     adb('shell', 'cmd', 'statusbar', 'collapse')
     adb('shell', 'am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')
     def google():
@@ -102,15 +102,19 @@ def compare(label, state):
             if match and ('Connected' if match[1].lower() == 'connected' else 'Disconnected') == state:
                 return True
         return False
-    wait_for(google, label + ' actual Google Diagnostics=' + state)
+    wait_for(google, label + ' actual Google Diagnostics=' + state, timeout=timeout)
     main()
     wait_for(lambda: dashboard(state), label + ' own-app diagnostic source=' + state)
     adb('shell', 'cmd', 'statusbar', 'expand-settings')
     def tile():
+        current = nodes()
+        if not any(n.get('package') == 'com.android.systemui' for n in current):
+            adb('shell', 'cmd', 'statusbar', 'expand-settings')
+            return False
         # Android 17's compact tile exposes its content description instead of its label.
         return any(n.get('package') == 'com.android.systemui' and
                    (('FCM · ' + state) in (n.get('text', '') + ' ' + n.get('content-desc', '')) or
-                    n.get('content-desc') == 'FCM connection: ' + state) for n in nodes())
+                    n.get('content-desc') == 'FCM connection: ' + state) for n in current)
     wait_for(tile, label + ' actual SystemUI tile=' + state)
     adb('shell', 'cmd', 'statusbar', 'collapse')
 
@@ -166,7 +170,7 @@ try:
     try: adb('shell', 'wm', 'dismiss-keyguard')
     except subprocess.SubprocessError: pass
     adb('shell', 'input', 'keyevent', '82')
-    compare('Grants survive reboot; Shizuku absent', 'Connected')
+    compare('Grants survive reboot; Shizuku absent', 'Connected', timeout=90)
     assert before == adb('shell', 'settings', 'get', 'system', 'MILLET_NO_RESTRICT_APP'), 'System list changed'
     notifications = adb('shell', 'dumpsys', 'notification')
     assert not re.search(r'NotificationRecord[^\n]*pkg=com\.vigil\.app\b', notifications)
