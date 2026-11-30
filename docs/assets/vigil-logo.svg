@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108" role="img" aria-label="Vigil logo">
+  <defs>
+    <clipPath id="vigil-squircle">
+      <path d="M24,0 L84,0 Q108,0 108,24 L108,84 Q108,108 84,108 L24,108 Q0,108 0,84 L0,24 Q0,0 24,0 Z" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#vigil-squircle)">
+    <path fill="#161616" d="M24,0 L84,0 Q108,0 108,24 L108,84 Q108,108 84,108 L24,108 Q0,108 0,84 L0,24 Q0,0 24,0 Z" />
+    <g transform="translate(54 54) scale(1.15) translate(-54 -54)">
+      <path fill="#FFFFFF" d="M32,30 L46,30 L55,57 L57.5,49.5 L71.5,49.5 L62,78 L48,78 Z" />
+      <path fill="#D95D39" d="M69,30 A6.5,6.5 0 1,0 69,43 A6.5,6.5 0 1,0 69,30 Z" />
+    </g>
+    <path fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" d="M24,0 L84,0 Q108,0 108,24 L108,84 Q108,108 84,108 L24,108 Q0,108 0,84 L0,24 Q0,0 24,0 Z" />
+  </g>
+</svg>
