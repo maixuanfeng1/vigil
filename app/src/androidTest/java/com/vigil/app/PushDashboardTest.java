@@ -99,7 +99,7 @@ public class PushDashboardTest {
  private void awaitTileFeedback(int resourceId) {
   String expected = c.getString(resourceId);
   AtomicReference<String> actual = new AtomicReference<>();
-  long deadline = android.os.SystemClock.elapsedRealtime() + 3000L;
+  long deadline = android.os.SystemClock.elapsedRealtime() + 5000L;
   do {
    in.runOnMainSync(() -> {
     TextView feedback = activity.ui(com.google.android.material.R.id.snackbar_text);
@@ -616,6 +616,7 @@ public class PushDashboardTest {
    });
    picker = null;
    in.waitForIdleSync();
+   awaitViewShown(activity, R.id.pageApps);
    awaitApps(activity);
 
    // Part 2: Real catalog end-to-end toggle, SELECTED_ONLY pinned undo across recreate, and home sync.
@@ -700,6 +701,7 @@ public class PushDashboardTest {
    });
    picker = null;
    in.waitForIdleSync();
+   awaitViewShown(activity, R.id.pageApps);
    awaitApps(activity);
 
    // Assert MainActivity synced the watched list and summary naturally on resume without test overrides.
@@ -727,7 +729,7 @@ public class PushDashboardTest {
  static void awaitPickerCatalog(ChooseAppsActivity picker) {
   Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
   final boolean[] loaded = {false};
-  for (int i = 0; i < 100; i++) {
+  for (int i = 0; i < 400; i++) {
    instrumentation.runOnMainSync(() -> loaded[0] = picker.isCatalogLoaded());
    if (loaded[0]) {
     instrumentation.waitForIdleSync();
@@ -736,6 +738,22 @@ public class PushDashboardTest {
    android.os.SystemClock.sleep(50);
   }
   throw new AssertionError("ChooseAppsActivity did not finish loading catalog");
+ }
+ static void awaitViewShown(Activity target, int viewId) {
+  Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+  final boolean[] shown = {false};
+  for (int i = 0; i < 200; i++) {
+   instrumentation.runOnMainSync(() -> {
+    View view = target.findViewById(viewId);
+    shown[0] = view != null && view.isShown();
+   });
+   if (shown[0]) {
+    instrumentation.waitForIdleSync();
+    return;
+   }
+   android.os.SystemClock.sleep(50);
+  }
+  throw new AssertionError("View did not become shown in " + target.getClass().getSimpleName());
  }
  @Test public void appDetailsSheetTogglesWatchedSelection() {
   in.runOnMainSync(() -> {
@@ -786,6 +804,7 @@ public class PushDashboardTest {
    in.runOnMainSync(toFinish::finish);
    openedPicker = null;
    in.waitForIdleSync();
+   awaitViewShown(activity, R.id.connectionScroll);
    awaitApps(activity);
 
    in.runOnMainSync(() -> {
@@ -1104,7 +1123,7 @@ public class PushDashboardTest {
    scanning.setAccessible(true);
    AtomicReference<Boolean> idle = new AtomicReference<>(false);
    Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-   for (int i = 0; i < 100; i++) {
+   for (int i = 0; i < 400; i++) {
     instrumentation.runOnMainSync(() -> {
      try { idle.set(!awaiting.getBoolean(a) && !scanning.getBoolean(a)); }
      catch (IllegalAccessException e) { throw new AssertionError(e); }

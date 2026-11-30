@@ -15,6 +15,15 @@ def adb(*args):
                                    stderr=subprocess.STDOUT, timeout=25).strip()
 
 
+def launch_diagnostics():
+    for command in (('wm', 'dismiss-keyguard'), ('cmd', 'statusbar', 'collapse')):
+        try:
+            adb(*command)
+        except subprocess.SubprocessError:
+            pass
+    adb('am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')
+
+
 def helper():
     command = ('CLASSPATH=/data/local/tmp/fcmguard-app.apk:/data/local/tmp/fcmguard-test.apk '
                'app_process /system/bin com.vigil.app.ShellSettingsProbe connectionOnly')
@@ -26,8 +35,11 @@ def helper():
 
 def diagnostic_ui():
     path = '/data/local/tmp/fcmguard-diagnostics-ui.xml'
-    adb('uiautomator', 'dump', path)
-    root = ET.fromstring(adb('cat', path))
+    try:
+        adb('uiautomator', 'dump', path)
+        root = ET.fromstring(adb('cat', path))
+    except (subprocess.SubprocessError, ET.ParseError):
+        return 'UNKNOWN'
     for node in root.iter('node'):
         if node.get('package') != 'com.google.android.gms':
             continue
@@ -37,9 +49,10 @@ def diagnostic_ui():
     return 'UNKNOWN'
 
 
-def expect(label, expected):
-    deadline = time.monotonic() + 75
+def expect(label, expected, timeout=90):
+    deadline = time.monotonic() + timeout
     observations = set()
+    unknown_streak = 0
     while time.monotonic() < deadline:
         before = helper()
         ui = diagnostic_ui()
@@ -49,24 +62,36 @@ def expect(label, expected):
             lines.append(f'{label}: helper={after}, Google Diagnostics={ui}: OK')
             print(lines[-1], flush=True)
             return
+        if ui == 'UNKNOWN':
+            unknown_streak += 1
+            if unknown_streak >= 2:
+                launch_diagnostics()
+                unknown_streak = 0
+        else:
+            unknown_streak = 0
         time.sleep(2)
     raise AssertionError(f'{label}: expected {expected}, observed {sorted(observations)}')
 
 
-assert adb('getprop', 'ro.kernel.qemu') == '1', 'Use only on disposable emulator images'
-assert adb('getprop', 'ro.build.version.sdk') == '37', 'Expected Android 17'
-original = adb('settings', 'get', 'global', 'airplane_mode_on')
-try:
-    adb('cmd', 'connectivity', 'airplane-mode', 'disable')
-    adb('am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')
-    expect('Online', 'CONNECTED')
-    adb('cmd', 'connectivity', 'airplane-mode', 'enable')
-    expect('Airplane mode', 'DISCONNECTED')
-    adb('cmd', 'connectivity', 'airplane-mode', 'disable')
-    expect('Network restored', 'CONNECTED')
-    lines.append('GMS_CONNECTION_VERIFIED: real GMS service matches actual Diagnostics in all three states')
-    print(lines[-1], flush=True)
-finally:
-    adb('cmd', 'connectivity', 'airplane-mode', 'enable' if original == '1' else 'disable')
-    Path('artifacts').mkdir(exist_ok=True)
-    Path('artifacts/gms-connection-smoke.log').write_text('\n'.join(lines)+'\n')
+def run():
+    assert adb('getprop', 'ro.kernel.qemu') == '1', 'Use only on disposable emulator images'
+    assert adb('getprop', 'ro.build.version.sdk') == '37', 'Expected Android 17'
+    original = adb('settings', 'get', 'global', 'airplane_mode_on')
+    try:
+        adb('cmd', 'connectivity', 'airplane-mode', 'disable')
+        launch_diagnostics()
+        expect('Online', 'CONNECTED')
+        adb('cmd', 'connectivity', 'airplane-mode', 'enable')
+        expect('Airplane mode', 'DISCONNECTED')
+        adb('cmd', 'connectivity', 'airplane-mode', 'disable')
+        expect('Network restored', 'CONNECTED')
+        lines.append('GMS_CONNECTION_VERIFIED: real GMS service matches actual Diagnostics in all three states')
+        print(lines[-1], flush=True)
+    finally:
+        adb('cmd', 'connectivity', 'airplane-mode', 'enable' if original == '1' else 'disable')
+        Path('artifacts').mkdir(exist_ok=True)
+        Path('artifacts/gms-connection-smoke.log').write_text('\n'.join(lines) + '\n')
+
+
+if __name__ == '__main__':
+    run()

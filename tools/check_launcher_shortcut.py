@@ -19,10 +19,18 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=25).strip()
 
 
-def nodes():
+def nodes(retries=3):
     path = '/data/local/tmp/fcmguard-launcher-ui.xml'
-    adb('shell', 'uiautomator', 'dump', path)
-    return list(ET.fromstring(adb('shell', 'cat', path)).iter('node'))
+    last_error = None
+    for attempt in range(retries):
+        try:
+            adb('shell', 'uiautomator', 'dump', path)
+            return list(ET.fromstring(adb('shell', 'cat', path)).iter('node'))
+        except (subprocess.SubprocessError, ET.ParseError) as error:
+            last_error = error
+            if attempt + 1 < retries:
+                time.sleep(1)
+    raise last_error
 
 
 def find(labels):
