@@ -72,7 +72,7 @@
 
 如需自动读取 GMS 当前连接状态，或在系统限制普通应用直接读取 `locked_apps` 时通过受控只读通道读取，可任选以下一种一次性授权方式：
 
-1. **手机内通过 Shizuku 一次性授权（免电脑）**：通过无线调试启动 Shizuku，回到 Vigil，进入 **「设置 → 诊断权限 → 通过 Shizuku 授权」**。应用按需请求 Shizuku 授权并临时连接辅助进程，就绪后自动弹出权限确认框；辅助进程严格校验实际 Binder 调用 UID 与本应用包名，仅授予固定三项诊断权限（`DUMP`、`PACKAGE_USAGE_STATS` 与 `GET_USAGE_STATS` AppOp），验证生效后自动释放辅助进程并退出临时连接。
+1. **手机内通过 Shizuku 一次性授权（免电脑）**：通过无线调试启动 Shizuku，回到 Vigil，进入 **「设置 → 诊断权限 → 通过 Shizuku 授权」**。应用按需请求 Shizuku 授权并临时连接辅助进程，就绪后自动弹出权限确认框；辅助进程严格校验实际 Binder 调用 UID 与本应用包名，仅授予固定诊断权限（`DUMP`、`PACKAGE_USAGE_STATS`、`GET_USAGE_STATS` AppOp，并在 Android 13+ 尽力尝试为 Vigil 放行 `ACCESS_RESTRICTED_SETTINGS` 以防系统巡检回收使用情况权限），验证生效后自动释放辅助进程并退出临时连接。
 2. **通过电脑 ADB 手动授权**：参见 [一次性诊断授权说明](docs/DIRECT_DIAGNOSTIC_ACCESS.md) 中的完整 ADB 授权与撤销命令（主用户编号为 `0`，多用户／工作资料可通过 `adb shell pm list users` 查询）。
 
 授权生效后，Vigil 直接以**应用自身 UID** 执行固定只读查询，**你可以立即停止 Shizuku，并彻底关闭 USB 调试、无线调试及开发者选项**。详细命令、撤销方法与验证范围见 [一次性诊断授权说明](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。

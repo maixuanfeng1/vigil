@@ -21,4 +21,20 @@ public class DiagnosticGrantTargetTest {
             catch (SecurityException expected) { }
         }
     }
+    @Test public void restrictedSettingsGrantTargetsOnlyAndroid13AndOwnPackage() {
+        assertNull(DiagnosticGrantTarget.restrictedSettingsCommand("0", 24));
+        assertNull(DiagnosticGrantTarget.restrictedSettingsCommand("0", 32));
+        assertArrayEquals(
+                new String[]{"/system/bin/cmd", "appops", "set", "--user", "0",
+                        BuildConfig.APPLICATION_ID, "ACCESS_RESTRICTED_SETTINGS", "allow"},
+                DiagnosticGrantTarget.restrictedSettingsCommand("0", 33));
+        assertArrayEquals(
+                new String[]{"/system/bin/cmd", "appops", "set", "--user", "999",
+                        BuildConfig.APPLICATION_ID, "ACCESS_RESTRICTED_SETTINGS", "allow"},
+                DiagnosticGrantTarget.restrictedSettingsCommand("999", 37));
+        assertArrayEquals(
+                new String[]{"/system/bin/cmd", "appops", "set", "--user", "0",
+                        BuildConfig.APPLICATION_ID, "GET_USAGE_STATS", "allow"},
+                DiagnosticGrantTarget.usageStatsCommand("0"));
+    }
 }

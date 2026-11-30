@@ -113,18 +113,35 @@ try:
             if button is not None and button.get('enabled') == 'true': tap(button)
             else: time.sleep(1)
         raise AssertionError('One-time entry could not prepare Shizuku and show consent')
-    # The harness does not issue pm/appops grants: only the app's confirmed Shizuku flow may do so.
+    # The harness never grants permissions: it only optionally sets ACCESS_RESTRICTED_SETTINGS=deny
+    # beforehand to simulate a sideloaded APK's restricted state; only the confirmed Shizuku flow may grant.
     def own_permissions():
         dump = adb('shell', 'dumpsys', 'package', PACKAGE)
         return tuple(bool(re.search(re.escape('android.permission.'+p)+r':\s+granted=true', dump))
                      for p in ('DUMP', 'PACKAGE_USAGE_STATS'))
+    def package_appop(op):
+        return adb('shell', 'cmd', 'appops', 'get', '--user', '0', PACKAGE, op)
     assert own_permissions() == (False, False), 'Own diagnostic permissions were unexpectedly pregranted'
+    restricted_before = package_appop('ACCESS_RESTRICTED_SETTINGS')
+    lines.append('ACCESS_RESTRICTED_SETTINGS before setup: ' + restricted_before.replace('\n', ' | '))
+    restricted_probe_supported = False
+    try:
+        adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'ACCESS_RESTRICTED_SETTINGS', 'deny')
+        restricted_denied = package_appop('ACCESS_RESTRICTED_SETTINGS')
+        restricted_probe_supported = bool(re.search(r'(?m)^ACCESS_RESTRICTED_SETTINGS:\s+deny\b', restricted_denied))
+        lines.append('ACCESS_RESTRICTED_SETTINGS simulated sideload deny: ' + restricted_denied.replace('\n', ' | '))
+    except subprocess.CalledProcessError as err:
+        lines.append('ACCESS_RESTRICTED_SETTINGS probe skipped (unsupported by image): ' + (err.output or str(err)))
     current = open_consent()
     assert allowed, 'The one-time entry must request actual Shizuku authorization'
     cancel = next((n for n in current if n.get('resource-id') == 'android:id/button2'), None)
     assert cancel is not None, 'Diagnostic permission consent dialog is missing'
     tap(cancel)
     assert own_permissions() == (False, False), 'Canceling consent must leave permissions unchanged'
+    if restricted_probe_supported:
+        restricted_after_cancel = package_appop('ACCESS_RESTRICTED_SETTINGS')
+        assert re.search(r'(?m)^ACCESS_RESTRICTED_SETTINGS:\s+deny\b', restricted_after_cancel), \
+            f'Canceling consent changed ACCESS_RESTRICTED_SETTINGS: {restricted_after_cancel!r}'
     current = open_consent()
     confirm = next((n for n in current if n.get('resource-id') == 'android:id/button1' and
                     n.get('text') == 'Grant diagnostic access'), None)
@@ -141,11 +158,7 @@ try:
         time.sleep(1)
     else:
         raise AssertionError('The actual app-to-helper grant did not produce independent diagnostic access')
-    assert own_permissions() == (True, True), 'The Shizuku flow did not grant both app permissions'
-    assert not any(n.get('resource-id') in {PACKAGE+':id/enhancedSwitch', PACKAGE+':id/helperText',
-                    PACKAGE+':id/permissionBtn', PACKAGE+':id/runtimeInfoText',
-                    PACKAGE+':id/advancedToggle', PACKAGE+':id/currentValueText'} for n in current), 'Legacy controls visible after independent authorization'
-    # Verify the app released its helper without stopping Shizuku used by other apps.
+    # Verify the app released its helper before asserting final AppOps so every helper command has completed.
     deadline = time.monotonic()+15
     while time.monotonic()<deadline:
         try: auxiliary = adb('shell','pidof',PACKAGE+':settings')
@@ -153,6 +166,17 @@ try:
         if not auxiliary: break
         time.sleep(1)
     assert not auxiliary, 'The one-time helper is still running after authorization'
+    assert own_permissions() == (True, True), 'The Shizuku flow did not grant both app permissions'
+    usage_after = package_appop('GET_USAGE_STATS')
+    assert re.search(r'(?m)^GET_USAGE_STATS:\s+allow\b', usage_after), \
+        f'The Shizuku flow did not allow package GET_USAGE_STATS: {usage_after!r}'
+    if restricted_probe_supported:
+        restricted_after = package_appop('ACCESS_RESTRICTED_SETTINGS')
+        assert re.search(r'(?m)^ACCESS_RESTRICTED_SETTINGS:\s+allow\b', restricted_after), \
+            f'The Shizuku flow did not allow package ACCESS_RESTRICTED_SETTINGS: {restricted_after!r}'
+    assert not any(n.get('resource-id') in {PACKAGE+':id/enhancedSwitch', PACKAGE+':id/helperText',
+                    PACKAGE+':id/permissionBtn', PACKAGE+':id/runtimeInfoText',
+                    PACKAGE+':id/advancedToggle', PACKAGE+':id/currentValueText'} for n in current), 'Legacy controls visible after independent authorization'
     lines.append('SHIZUKU_SETUP_ONLY_OK: no daily legacy controls, cancel releases temporary mode, successful grant releases helper')
     print(lines[-1])
     Path('artifacts/screenshots/08-shizuku-one-time-grant.png').write_bytes(

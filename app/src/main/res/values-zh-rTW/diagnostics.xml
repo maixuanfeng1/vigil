@@ -104,7 +104,7 @@
     <string name="shizuku_grant_done">獨立診斷權限已就緒</string>
     <string name="shizuku_grant_working">授權中…</string>
     <string name="shizuku_grant_connect_first">正在連線至 Shizuku，準備確認授權…</string>
-    <string name="shizuku_grant_consent">允許 Vigil 讀取系統診斷與應用程式使用情況。Vigil 會使用這些權限檢查 FCM，並在需要時讀取最近任務鎖定狀態。\n\n驗證完成後，你可以停止 Shizuku 並關閉偵錯。</string>
+    <string name="shizuku_grant_consent">允許 Vigil 讀取系統診斷與應用程式使用情況。Vigil 會使用這些權限檢查 FCM，並在需要時讀取最近任務鎖定狀態；在 Android 13+ 還會嘗試為 Vigil 放行受限設定，防止系統自動收回使用情況權限。\n\n驗證完成後，你可以停止 Shizuku 並關閉偵錯。</string>
     <string name="shizuku_grant_confirm">授予診斷權限</string>
     <string name="shizuku_grant_success">權限已驗證，可以停止 Shizuku 並關閉偵錯。</string>
     <string name="shizuku_grant_failed">授權未完成，請檢查 Shizuku 後再試。</string>
