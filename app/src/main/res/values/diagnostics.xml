@@ -105,7 +105,7 @@
     <string name="shizuku_grant_done">App diagnostic access is ready</string>
     <string name="shizuku_grant_working">Granting access…</string>
     <string name="shizuku_grant_connect_first">Connecting Shizuku for confirmation…</string>
-    <string name="shizuku_grant_consent">Allow Vigil to read system diagnostics and app usage. Vigil uses this access to check FCM and, when needed, Recents lock status.\n\nAfter verification, you can stop Shizuku and turn off debugging.</string>
+    <string name="shizuku_grant_consent">Allow Vigil to read system diagnostics and app usage. Vigil uses this access to check FCM and, when needed, Recents lock status. On Android 13+, it also tries to allow restricted settings for Vigil so the system does not revoke usage access.\n\nAfter verification, you can stop Shizuku and turn off debugging.</string>
     <string name="shizuku_grant_confirm">Grant diagnostic access</string>
     <string name="shizuku_grant_success">Access verified. You can stop Shizuku and turn off debugging.</string>
     <string name="shizuku_grant_failed">Access is incomplete. Check Shizuku and retry.</string>

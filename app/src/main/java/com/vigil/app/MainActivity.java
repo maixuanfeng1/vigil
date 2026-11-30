@@ -402,8 +402,8 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton grant = ui(R.id.shizukuGrantBtn);
         boolean preparing = (temporaryShizukuSetup || awaitingShizukuConsent) &&
                 (ShizukuBridge.isConnecting() || ShizukuBridge.isRequestingPermission());
-        grant.setText(ownAccess ? R.string.shizuku_grant_done :
-                grantingDiagnosticAccess ? R.string.shizuku_grant_working :
+        grant.setText(grantingDiagnosticAccess ? R.string.shizuku_grant_working :
+                ownAccess ? R.string.shizuku_grant_done :
                 preparing ? R.string.shizuku_connecting : R.string.shizuku_grant_title);
         grant.setEnabled(!ownAccess && !grantingDiagnosticAccess && !preparing);
     }

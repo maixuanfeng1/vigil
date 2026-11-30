@@ -1,7 +1,8 @@
 package com.vigil.app;
 
-import android.os.SystemClock;
 import android.content.Context;
+import android.os.Build;
+import android.os.SystemClock;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -36,10 +37,23 @@ public final class SettingsUserService extends ISettingsService.Stub {
         String user = Integer.toString(DiagnosticGrantTarget.userForUid(caller));
         DiagnosticGrantTarget.requireOwnPackage(run("/system/bin/cmd", "package", "list", "packages", "-U",
                 "--user", user, "--uid", Integer.toString(caller)), caller);
-        // The package, permissions and operation are constants; no caller-provided command is run.
+        // The package, permissions and operations are constants; no caller-provided command is run.
         run("/system/bin/pm", "grant", "--user", user, BuildConfig.APPLICATION_ID, DirectGmsAccess.DUMP);
         run("/system/bin/pm", "grant", "--user", user, BuildConfig.APPLICATION_ID, DirectGmsAccess.USAGE);
-        run("/system/bin/cmd", "appops", "set", "--user", user, BuildConfig.APPLICATION_ID, "GET_USAGE_STATS", "allow");
+        // Intentionally allow ACCESS_RESTRICTED_SETTINGS before GET_USAGE_STATS on Android 13+ so
+        // OEM permission sync (e.g. HyperOS) does not later downgrade GET_USAGE_STATS to ignore.
+        String[] allowRestricted = DiagnosticGrantTarget.restrictedSettingsCommand(user, Build.VERSION.SDK_INT);
+        if (allowRestricted != null) {
+            try {
+                run(allowRestricted);
+            } catch (CommandFailure e) {
+                // Best-effort: catch only CommandFailure (let thread interruption propagate) and
+                // log the failure category without blocking core diagnostic grants.
+                android.util.Log.w("FCMGuardGrant",
+                        "Best-effort ACCESS_RESTRICTED_SETTINGS allow failed: " + e.result);
+            }
+        }
+        run(DiagnosticGrantTarget.usageStatsCommand(user));
     }
 
     private static void validate(int userId) {
