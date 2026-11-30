@@ -3,7 +3,17 @@ name: Android checks
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README*.md'
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'LICENSE'
   pull_request:
+    paths-ignore:
+      - 'README*.md'
+      - 'docs/**'
+      - 'AGENTS.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
