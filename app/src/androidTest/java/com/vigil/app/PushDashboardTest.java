@@ -728,10 +728,17 @@ public class PushDashboardTest {
 
  static void awaitPickerCatalog(ChooseAppsActivity picker) {
   Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-  final boolean[] loaded = {false};
-  for (int i = 0; i < 400; i++) {
-   instrumentation.runOnMainSync(() -> loaded[0] = picker.isCatalogLoaded());
-   if (loaded[0]) {
+  final boolean[] state = {false, false};
+  long deadline = android.os.SystemClock.elapsedRealtime() + 20_000L;
+  while (android.os.SystemClock.elapsedRealtime() < deadline) {
+   instrumentation.runOnMainSync(() -> {
+    state[0] = picker.isCatalogLoaded();
+    state[1] = picker.isFinishing() || picker.isDestroyed();
+   });
+   if (state[1]) {
+    throw new AssertionError("ChooseAppsActivity finished before loading catalog");
+   }
+   if (state[0]) {
     instrumentation.waitForIdleSync();
     return;
    }
@@ -741,19 +748,32 @@ public class PushDashboardTest {
  }
  static void awaitViewShown(Activity target, int viewId) {
   Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-  final boolean[] shown = {false};
-  for (int i = 0; i < 200; i++) {
+  final boolean[] state = {false, false};
+  long deadline = android.os.SystemClock.elapsedRealtime() + 10_000L;
+  while (android.os.SystemClock.elapsedRealtime() < deadline) {
    instrumentation.runOnMainSync(() -> {
+    state[1] = target.isFinishing() || target.isDestroyed();
+    if (state[1]) {
+     state[0] = false;
+     return;
+    }
+    boolean resumed = !(target instanceof androidx.lifecycle.LifecycleOwner)
+        || ((androidx.lifecycle.LifecycleOwner) target).getLifecycle().getCurrentState()
+            .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
     View view = target.findViewById(viewId);
-    shown[0] = view != null && view.isShown();
+    state[0] = resumed && target.hasWindowFocus()
+        && view != null && view.isShown() && view.getWidth() > 0 && view.getHeight() > 0;
    });
-   if (shown[0]) {
+   if (state[1]) {
+    throw new AssertionError(target.getClass().getSimpleName() + " finished before view became shown");
+   }
+   if (state[0]) {
     instrumentation.waitForIdleSync();
     return;
    }
    android.os.SystemClock.sleep(50);
   }
-  throw new AssertionError("View did not become shown in " + target.getClass().getSimpleName());
+  throw new AssertionError("View did not become shown and focused in " + target.getClass().getSimpleName());
  }
  @Test public void appDetailsSheetTogglesWatchedSelection() {
   in.runOnMainSync(() -> {
@@ -1122,12 +1142,16 @@ public class PushDashboardTest {
    awaiting.setAccessible(true);
    scanning.setAccessible(true);
    AtomicReference<Boolean> idle = new AtomicReference<>(false);
+   AtomicReference<Boolean> destroyed = new AtomicReference<>(false);
    Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-   for (int i = 0; i < 400; i++) {
+   long deadline = android.os.SystemClock.elapsedRealtime() + 20_000L;
+   while (android.os.SystemClock.elapsedRealtime() < deadline) {
     instrumentation.runOnMainSync(() -> {
+     destroyed.set(a.isFinishing() || a.isDestroyed());
      try { idle.set(!awaiting.getBoolean(a) && !scanning.getBoolean(a)); }
      catch (IllegalAccessException e) { throw new AssertionError(e); }
     });
+    if (destroyed.get()) throw new AssertionError("MainActivity finished before app scan completed");
     if (idle.get()) return;
     android.os.SystemClock.sleep(50);
    }

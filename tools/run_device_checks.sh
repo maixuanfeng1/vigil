@@ -28,31 +28,8 @@ if [ "$ready" -lt 3 ]; then
   adb shell am get-started-user-state 0 || true
   exit 1
 fi
-run_gradle_with_retry() {
-  local log_file
-  log_file=$(mktemp)
-  local attempt status
-  for attempt in 1 2 3; do
-    set +e
-    ./gradlew "$@" 2>&1 | tee "$log_file"
-    status=${PIPESTATUS[0]}
-    set -e
-    if [ "$status" -eq 0 ]; then
-      rm -f "$log_file"
-      return 0
-    fi
-    if [ "$attempt" -lt 3 ] && grep -Eq 'Received status code 429|Too Many Requests|Could not GET|Connection reset|Read timed out|Connect timed out' "$log_file"; then
-      echo "Transient Gradle dependency/network error on attempt ${attempt}; retrying in 15s..." >&2
-      sleep 15
-      continue
-    fi
-    rm -f "$log_file"
-    return "$status"
-  done
-}
-
 adb shell df -h /data
-run_gradle_with_retry :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
+python3 tools/gradle_retry.py :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
 # Optional fixed read-only queries run as shell. Observation and the dashboard
 # are tested separately without Shizuku in the application identity.
 adb push app/build/outputs/apk/debug/app-debug.apk /data/local/tmp/fcmguard-app.apk

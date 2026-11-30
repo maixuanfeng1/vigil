@@ -8,6 +8,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from _smoke_common import dump_ui_nodes
+
 PACKAGE = 'com.vigil.app'
 lines = []
 installed = False
@@ -20,17 +22,13 @@ def adb(*args):
 
 
 def nodes(retries=3):
-    path = '/data/local/tmp/fcmguard-launcher-ui.xml'
-    last_error = None
-    for attempt in range(retries):
-        try:
-            adb('shell', 'uiautomator', 'dump', path)
-            return list(ET.fromstring(adb('shell', 'cat', path)).iter('node'))
-        except (subprocess.SubprocessError, ET.ParseError) as error:
-            last_error = error
-            if attempt + 1 < retries:
-                time.sleep(1)
-    raise last_error
+    return dump_ui_nodes(
+        adb,
+        '/data/local/tmp/fcmguard-launcher-ui.xml',
+        local_artifact=None,
+        retries=retries,
+        shell_prefix=True,
+    )
 
 
 def find(labels):
@@ -79,10 +77,13 @@ try:
     assert target, 'Native long-press menu did not expose FCM diagnostics'
     lines.append('Native launcher long-press exposes FCM diagnostics: OK')
     adb('shell', 'input', 'tap', *map(str, target))
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 35
     opened = False
     while time.monotonic() < deadline:
-        activities = adb('shell', 'dumpsys', 'activity', 'activities')
+        try:
+            activities = adb('shell', 'dumpsys', 'activity', 'activities')
+        except subprocess.SubprocessError:
+            activities = ''
         if re.search(r'(?:mResumedActivity|topResumedActivity)[^\n]*com\.google\.android\.gms/[^\n]*(?:GcmDiagnostics|GTalkServiceDiagnostics)', activities):
             opened = True
             break

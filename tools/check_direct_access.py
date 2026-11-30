@@ -7,6 +7,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from _smoke_common import dump_ui_nodes
+
 PACKAGE = 'com.vigil.app'
 COMPONENT = PACKAGE + '/.GuardTileService'
 DUMP = 'android.permission.DUMP'
@@ -28,29 +30,29 @@ def log(message):
 
 
 def nodes(retries=3):
-    path = '/data/local/tmp/fcmguard-direct-ui.xml'
-    last_error = None
-    for attempt in range(retries):
-        try:
-            adb('shell', 'uiautomator', 'dump', path)
-            xml = adb('shell', 'cat', path)
-            Path('artifacts').mkdir(parents=True, exist_ok=True)
-            Path('artifacts/direct-access-ui.xml').write_text(xml)
-            return list(ET.fromstring(xml).iter('node'))
-        except (subprocess.SubprocessError, ET.ParseError) as error:
-            last_error = error
-            if attempt + 1 < retries:
-                time.sleep(1)
-    raise last_error
+    return dump_ui_nodes(
+        adb,
+        '/data/local/tmp/fcmguard-direct-ui.xml',
+        local_artifact='artifacts/direct-access-ui.xml',
+        retries=retries,
+        shell_prefix=True,
+    )
 
 
 def wait_for(probe, description, timeout=60):
     deadline = time.monotonic() + timeout
+    last_error = None
     while time.monotonic() < deadline:
-        if probe():
-            log(description + ': OK')
-            return
+        try:
+            if probe():
+                log(description + ': OK')
+                return
+            last_error = None
+        except (subprocess.SubprocessError, ET.ParseError, RuntimeError) as error:
+            last_error = error
         time.sleep(1)
+    if last_error is not None:
+        raise AssertionError(f'{description} timed out (last error: {last_error})')
     raise AssertionError(description + ' timed out')
 
 
@@ -84,11 +86,15 @@ def main():
     ensure_connection_tab()
 
 
-def dashboard(state, direct=True):
+def dashboard(state, direct=True, relaunch_state=None):
     current = ensure_connection_tab()
     if not any(n.get('package') == PACKAGE for n in current):
-        main()
-        current = ensure_connection_tab()
+        now = time.monotonic()
+        if relaunch_state is None or now - relaunch_state['last'] >= 5:
+            if relaunch_state is not None:
+                relaunch_state['last'] = now
+            main()
+            current = ensure_connection_tab()
     headline = next((n.get('text', '') for n in current if n.get('resource-id') == PACKAGE + ':id/statusHeadline'), '')
     evidence = next((n.get('text', '') for n in current if n.get('resource-id') == PACKAGE + ':id/evidenceText'), '')
     if headline.casefold() == ('FCM connection: ' + state).casefold() and direct and not evidence:
@@ -100,22 +106,26 @@ def dashboard(state, direct=True):
 
 def unknown(label):
     main()
-    wait_for(lambda: dashboard('Unknown', False), label)
+    relaunch_state = {'last': time.monotonic()}
+    wait_for(lambda: dashboard('Unknown', False, relaunch_state), label)
 
 
 def launch_google_diagnostics():
-    try:
-        adb('shell', 'wm', 'dismiss-keyguard')
-    except subprocess.SubprocessError:
-        pass
-    adb('shell', 'cmd', 'statusbar', 'collapse')
-    adb('shell', 'am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')
+    for command in (('shell', 'wm', 'dismiss-keyguard'),
+                    ('shell', 'cmd', 'statusbar', 'collapse'),
+                    ('shell', 'am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')):
+        try:
+            adb(*command)
+        except subprocess.SubprocessError:
+            pass
 
 
 def compare(label, state, timeout=60):
     launch_google_diagnostics()
+    last_gms_launch = time.monotonic()
 
     def google():
+        nonlocal last_gms_launch
         current = nodes()
         has_gms = False
         for node in current:
@@ -125,34 +135,31 @@ def compare(label, state, timeout=60):
             match = re.match(r'^Server:\s*(Connected|Disconnected|Connecting|Not connected)\b', node.get('text', ''), re.I)
             if match and ('Connected' if match[1].lower() == 'connected' else 'Disconnected') == state:
                 return True
-        if not has_gms:
+        if not has_gms and time.monotonic() - last_gms_launch >= 5:
+            last_gms_launch = time.monotonic()
             launch_google_diagnostics()
         return False
 
     wait_for(google, label + ' actual Google Diagnostics=' + state, timeout=timeout)
     main()
-    wait_for(lambda: dashboard(state), label + ' own-app diagnostic source=' + state, timeout=timeout)
+    relaunch_state = {'last': time.monotonic()}
+    wait_for(lambda: dashboard(state, True, relaunch_state), label + ' own-app diagnostic source=' + state, timeout=timeout)
     adb('shell', 'cmd', 'statusbar', 'expand-settings')
-    tile_polls = 0
+    last_expand = time.monotonic()
 
     def tile():
-        nonlocal tile_polls
+        nonlocal last_expand
         current = nodes()
         if not any(n.get('package') == 'com.android.systemui' for n in current):
-            adb('shell', 'cmd', 'statusbar', 'expand-settings')
+            if time.monotonic() - last_expand >= 5:
+                last_expand = time.monotonic()
+                adb('shell', 'cmd', 'statusbar', 'expand-settings')
             return False
         # Android 17's compact tile exposes its content description instead of its label.
-        if any(n.get('package') == 'com.android.systemui' and
-               (('FCM · ' + state) in (n.get('text', '') + ' ' + n.get('content-desc', '')) or
-                n.get('content-desc') == 'FCM connection: ' + state) for n in current):
-            return True
-        tile_polls += 1
-        if tile_polls % 8 == 0:
-            # Re-open Quick Settings periodically so SystemUI re-triggers TileService.onStartListening().
-            adb('shell', 'cmd', 'statusbar', 'collapse')
-            time.sleep(0.5)
-            adb('shell', 'cmd', 'statusbar', 'expand-settings')
-        return False
+        # Do not collapse/re-expand once SystemUI is visible, so live tile refresh regressions stay caught.
+        return any(n.get('package') == 'com.android.systemui' and
+                   (('FCM · ' + state) in (n.get('text', '') + ' ' + n.get('content-desc', '')) or
+                    n.get('content-desc') == 'FCM connection: ' + state) for n in current)
 
     wait_for(tile, label + ' actual SystemUI tile=' + state, timeout=timeout)
     adb('shell', 'cmd', 'statusbar', 'collapse')
@@ -207,11 +214,8 @@ def run():
         subprocess.run(['adb', 'wait-for-device'], check=True, timeout=120)
 
         def unlocked():
-            try:
-                return (adb('shell', 'getprop', 'sys.boot_completed') == '1' and
-                        'RUNNING_UNLOCKED' in adb('shell', 'am', 'get-started-user-state', '0'))
-            except subprocess.SubprocessError:
-                return False
+            return (adb('shell', 'getprop', 'sys.boot_completed') == '1' and
+                    'RUNNING_UNLOCKED' in adb('shell', 'am', 'get-started-user-state', '0'))
 
         wait_for(unlocked, 'Reboot completes with unlocked user', 120)
         try:
@@ -238,12 +242,18 @@ def run():
             except subprocess.SubprocessError:
                 pass
         if installed:
-            adb('uninstall', PACKAGE)
+            try:
+                adb('uninstall', PACKAGE)
+            except subprocess.SubprocessError:
+                pass
         if original_tiles is not None:
-            if original_tiles == 'null':
-                adb('shell', 'settings', 'delete', 'secure', 'sysui_qs_tiles')
-            else:
-                adb('shell', 'settings', 'put', 'secure', 'sysui_qs_tiles', original_tiles)
+            try:
+                if original_tiles == 'null':
+                    adb('shell', 'settings', 'delete', 'secure', 'sysui_qs_tiles')
+                else:
+                    adb('shell', 'settings', 'put', 'secure', 'sysui_qs_tiles', original_tiles)
+            except subprocess.SubprocessError:
+                pass
 
 
 if __name__ == '__main__':

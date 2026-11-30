@@ -10,6 +10,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
+from _smoke_common import dump_ui_nodes
+
 PACKAGE = 'com.vigil.app'
 MANAGER = 'moe.shizuku.privileged.api'
 SHA256 = '6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f'
@@ -26,20 +28,13 @@ def adb(*args):
 
 
 def nodes(retries=3):
-    path = '/data/local/tmp/fcmguard-shizuku-ui.xml'
-    last_error = None
-    for attempt in range(retries):
-        try:
-            adb('shell', 'uiautomator', 'dump', path)
-            xml = adb('shell', 'cat', path)
-            Path('artifacts').mkdir(exist_ok=True)
-            Path('artifacts/shizuku-release-ui.xml').write_text(xml)
-            return list(ET.fromstring(xml).iter('node'))
-        except (subprocess.SubprocessError, ET.ParseError) as error:
-            last_error = error
-            if attempt + 1 < retries:
-                time.sleep(1)
-    raise last_error
+    return dump_ui_nodes(
+        adb,
+        '/data/local/tmp/fcmguard-shizuku-ui.xml',
+        local_artifact='artifacts/shizuku-release-ui.xml',
+        retries=retries,
+        shell_prefix=True,
+    )
 
 
 def tap(node):

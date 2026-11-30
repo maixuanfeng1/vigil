@@ -40,26 +40,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - run: python3 -m unittest discover -s tools/tests -v
       - name: Build, test, and lint
-        shell: bash
-        run: |
-          log_file=$(mktemp)
-          for attempt in 1 2 3; do
-            set +e
-            ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest --stacktrace 2>&1 | tee "$log_file"
-            status=${PIPESTATUS[0]}
-            set -e
-            if [ "$status" -eq 0 ]; then
-              rm -f "$log_file"
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ] && grep -Eq 'Received status code 429|Too Many Requests|Could not GET|Connection reset|Read timed out|Connect timed out' "$log_file"; then
-              echo "Transient Gradle dependency/network error on attempt ${attempt}; retrying in 15s..." >&2
-              sleep 15
-              continue
-            fi
-            rm -f "$log_file"
-            exit "$status"
-          done
+        run: python3 tools/gradle_retry.py :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest --stacktrace
       - run: python3 tools/check_apk_abi.py app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

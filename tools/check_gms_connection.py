@@ -7,6 +7,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from _smoke_common import dump_ui_nodes
+
 lines = []
 
 
@@ -16,31 +18,36 @@ def adb(*args):
 
 
 def launch_diagnostics():
-    for command in (('wm', 'dismiss-keyguard'), ('cmd', 'statusbar', 'collapse')):
+    for command in (('wm', 'dismiss-keyguard'),
+                    ('cmd', 'statusbar', 'collapse'),
+                    ('am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')):
         try:
             adb(*command)
         except subprocess.SubprocessError:
             pass
-    adb('am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')
 
 
 def helper():
     command = ('CLASSPATH=/data/local/tmp/fcmguard-app.apk:/data/local/tmp/fcmguard-test.apk '
                'app_process /system/bin com.vigil.app.ShellSettingsProbe connectionOnly')
-    output = subprocess.check_output(['adb', 'shell', command], text=True, timeout=12)
+    output = subprocess.check_output(['adb', 'shell', command], text=True, timeout=20)
     found = re.search(r'^GMS_CURRENT_STATE=(\w+)$', output, re.M)
     assert found, 'No helper result'
     return found.group(1)
 
 
 def diagnostic_ui():
-    path = '/data/local/tmp/fcmguard-diagnostics-ui.xml'
     try:
-        adb('uiautomator', 'dump', path)
-        root = ET.fromstring(adb('cat', path))
-    except (subprocess.SubprocessError, ET.ParseError):
+        nodes = dump_ui_nodes(
+            adb,
+            '/data/local/tmp/fcmguard-diagnostics-ui.xml',
+            local_artifact=None,
+            retries=1,
+            shell_prefix=False,
+        )
+    except (subprocess.SubprocessError, ET.ParseError, RuntimeError):
         return 'UNKNOWN'
-    for node in root.iter('node'):
+    for node in nodes:
         if node.get('package') != 'com.google.android.gms':
             continue
         found = re.match(r'^Server:\s*(Connected|Disconnected|Connecting|Not connected)\b', node.get('text', ''), re.I)
@@ -49,14 +56,21 @@ def diagnostic_ui():
     return 'UNKNOWN'
 
 
+def safe_helper():
+    try:
+        return helper()
+    except (subprocess.SubprocessError, AssertionError):
+        return 'ERROR'
+
+
 def expect(label, expected, timeout=90):
     deadline = time.monotonic() + timeout
     observations = set()
     unknown_streak = 0
     while time.monotonic() < deadline:
-        before = helper()
+        before = safe_helper()
         ui = diagnostic_ui()
-        after = helper()
+        after = safe_helper()
         observations.add((before, ui, after))
         if before == after == ui == expected:
             lines.append(f'{label}: helper={after}, Google Diagnostics={ui}: OK')
@@ -88,9 +102,12 @@ def run():
         lines.append('GMS_CONNECTION_VERIFIED: real GMS service matches actual Diagnostics in all three states')
         print(lines[-1], flush=True)
     finally:
-        adb('cmd', 'connectivity', 'airplane-mode', 'enable' if original == '1' else 'disable')
         Path('artifacts').mkdir(exist_ok=True)
         Path('artifacts/gms-connection-smoke.log').write_text('\n'.join(lines) + '\n')
+        try:
+            adb('cmd', 'connectivity', 'airplane-mode', 'enable' if original == '1' else 'disable')
+        except subprocess.SubprocessError:
+            pass
 
 
 if __name__ == '__main__':
