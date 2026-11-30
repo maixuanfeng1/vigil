@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ final class UpdateChecker {
     static final String DOCS_URL_ZH = "https://github.com/maixuanfeng1/vigil/blob/main/README.zh-CN.md";
     static final String UPSTREAM_URL = "https://github.com/ReedGAOOO/FCMGuard-HyperOS";
     static final String LATEST_RELEASE_API = "https://api.github.com/repos/maixuanfeng1/vigil/releases/latest";
+    static final String LATEST_RELEASE_PAGE = RELEASES_URL + "/latest";
     static final String EXPECTED_APK_NAME = "Vigil.apk";
     static final int MAX_RESPONSE_BYTES = 262144;
     static final int MAX_NOTES_LENGTH = 8000;
@@ -34,6 +36,9 @@ final class UpdateChecker {
     private static final int MAX_JSON_DEPTH = 32;
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 8000;
+    private static final String RELEASE_TAG_PATH = "/maixuanfeng1/vigil/releases/tag/";
+    private static final ReleaseClient RELEASE_CLIENT =
+            new ReleaseClient(url -> (HttpURLConnection) url.openConnection());
 
     enum Status {
         UPDATE_AVAILABLE,
@@ -104,54 +109,121 @@ final class UpdateChecker {
         if (!NetworkProbe.online(context)) {
             return Result.offline();
         }
-        String userAgent = buildUserAgent(currentVersion);
-        URL currentUrl;
-        try {
-            currentUrl = new URL(LATEST_RELEASE_API);
-        } catch (MalformedURLException e) {
-            return Result.error();
+        return RELEASE_CLIENT.checkLatest(currentVersion);
+    }
+
+    interface ConnectionFactory {
+        HttpURLConnection open(URL url) throws IOException;
+    }
+
+    static final class ReleaseClient {
+        private final ConnectionFactory connections;
+        private String cachedUrl;
+        private String cachedEtag;
+        private ReleaseInfo cachedRelease;
+
+        ReleaseClient(ConnectionFactory connections) {
+            this.connections = connections;
         }
-        for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-            if (!isAllowedApiUrl(currentUrl)) {
+
+        synchronized Result checkLatest(String currentVersion) {
+            String userAgent = buildUserAgent(currentVersion);
+            Result result = checkApi(userAgent, currentVersion);
+            if (result.status != Status.RATE_LIMITED) {
+                return result;
+            }
+            Result fallback = checkReleasePage(userAgent, currentVersion);
+            return fallback.status == Status.ERROR ? result : fallback;
+        }
+
+        private Result checkApi(String userAgent, String currentVersion) {
+            URL currentUrl;
+            try {
+                currentUrl = new URL(LATEST_RELEASE_API);
+            } catch (MalformedURLException e) {
                 return Result.error();
             }
-            HttpURLConnection connection = null;
-            try {
-                connection = (HttpURLConnection) currentUrl.openConnection();
-                connection.setRequestMethod("GET");
-                connection.setInstanceFollowRedirects(false);
-                connection.setUseCaches(false);
-                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(READ_TIMEOUT_MS);
-                connection.setRequestProperty("Accept", "application/vnd.github+json");
-                connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-                connection.setRequestProperty("User-Agent", userAgent);
+            for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+                if (!isAllowedApiUrl(currentUrl)) {
+                    return Result.error();
+                }
+                HttpURLConnection connection = null;
+                try {
+                    connection = connections.open(currentUrl);
+                    configureConnection(connection, userAgent);
+                    connection.setRequestProperty("Accept", "application/vnd.github+json");
+                    connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+                    String requestUrl = currentUrl.toExternalForm();
+                    boolean revalidate = cachedEtag != null && requestUrl.equals(cachedUrl);
+                    if (revalidate) {
+                        connection.setRequestProperty("If-None-Match", cachedEtag);
+                    }
 
-                int code = connection.getResponseCode();
-                if (isRedirectStatus(code)) {
-                    String location = connection.getHeaderField("Location");
-                    if (location == null || location.trim().isEmpty() || redirect == MAX_REDIRECTS) {
+                    int code = connection.getResponseCode();
+                    if (isRedirectStatus(code)) {
+                        String location = connection.getHeaderField("Location");
+                        if (location == null || location.trim().isEmpty() || redirect == MAX_REDIRECTS) {
+                            return Result.error();
+                        }
+                        currentUrl = new URL(currentUrl, location.trim());
+                        continue;
+                    }
+                    if (code == 403 || code == 429) {
+                        return Result.rateLimited();
+                    }
+                    if (code == HttpURLConnection.HTTP_NOT_MODIFIED && revalidate) {
+                        return compareRelease(cachedRelease, currentVersion);
+                    }
+                    if (code != HttpURLConnection.HTTP_OK
+                            || connection.getContentLengthLong() > MAX_RESPONSE_BYTES) {
                         return Result.error();
                     }
-                    currentUrl = new URL(currentUrl, location.trim());
-                    continue;
+                    String body = readBoundedUtf8(connection.getInputStream(), MAX_RESPONSE_BYTES);
+                    Result result = parseLatestRelease(body, currentVersion);
+                    String etag = result.release == null ? null
+                            : asNonEmptyString(connection.getHeaderField("ETag"));
+                    cachedUrl = requestUrl;
+                    cachedRelease = result.release;
+                    cachedEtag = etag;
+                    return result;
+                } catch (IOException | RuntimeException e) {
+                    return Result.error();
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
                 }
-                if (code == 403 || code == 429) {
-                    return Result.rateLimited();
-                }
-                if (code != HttpURLConnection.HTTP_OK) {
+            }
+            return Result.error();
+        }
+
+        private Result checkReleasePage(String userAgent, String currentVersion) {
+            HttpURLConnection connection = null;
+            try {
+                URL latestPage = new URL(LATEST_RELEASE_PAGE);
+                connection = connections.open(latestPage);
+                configureConnection(connection, userAgent);
+                if (!isRedirectStatus(connection.getResponseCode())) {
                     return Result.error();
                 }
-                long contentLength = connection.getContentLengthLong();
-                if (contentLength > MAX_RESPONSE_BYTES) {
+                String location = asNonEmptyString(connection.getHeaderField("Location"));
+                if (location == null) {
                     return Result.error();
                 }
-                String body = readBoundedUtf8(connection.getInputStream(), MAX_RESPONSE_BYTES);
-                if (body == null) {
+                URL releasePage = new URL(latestPage, location);
+                String releaseUrl = releasePage.toExternalForm();
+                String path = releasePage.toURI().getPath();
+                if (!isTrustedGitHubRepoUrl(releaseUrl) || releasePage.getQuery() != null
+                        || releasePage.getRef() != null || !path.startsWith(RELEASE_TAG_PATH)) {
                     return Result.error();
                 }
-                return parseLatestRelease(body, currentVersion);
-            } catch (IOException | RuntimeException e) {
+                String tagName = path.substring(RELEASE_TAG_PATH.length());
+                if (!tagName.matches("[0-9A-Za-z.+-]+")) {
+                    return Result.error();
+                }
+                return compareRelease(new ReleaseInfo(tagName, tagName, "", releaseUrl, null, -1L),
+                        currentVersion);
+            } catch (IOException | URISyntaxException | RuntimeException e) {
                 return Result.error();
             } finally {
                 if (connection != null) {
@@ -159,7 +231,16 @@ final class UpdateChecker {
                 }
             }
         }
-        return Result.error();
+    }
+
+    private static void configureConnection(HttpURLConnection connection, String userAgent)
+            throws IOException {
+        connection.setRequestMethod("GET");
+        connection.setInstanceFollowRedirects(false);
+        connection.setUseCaches(false);
+        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        connection.setReadTimeout(READ_TIMEOUT_MS);
+        connection.setRequestProperty("User-Agent", userAgent);
     }
 
     static Result parseLatestRelease(String rawJson, String currentVersion) {
@@ -176,10 +257,6 @@ final class UpdateChecker {
         }
         String tagName = asNonEmptyString(root.get("tag_name"));
         if (tagName == null) {
-            return Result.error();
-        }
-        Integer comparison = compareVersions(tagName, currentVersion);
-        if (comparison == null) {
             return Result.error();
         }
         String title = asNonEmptyString(root.get("name"));
@@ -222,6 +299,12 @@ final class UpdateChecker {
         }
 
         ReleaseInfo info = new ReleaseInfo(tagName, title, notes, releaseUrl, apkDownloadUrl, apkSizeBytes);
+        return compareRelease(info, currentVersion);
+    }
+
+    private static Result compareRelease(ReleaseInfo info, String currentVersion) {
+        Integer comparison = compareVersions(info.tagName, currentVersion);
+        if (comparison == null) return Result.error();
         if (comparison > 0) return new Result(Status.UPDATE_AVAILABLE, info);
         if (comparison < 0) return new Result(Status.AHEAD_OF_LATEST, info);
         return new Result(Status.UP_TO_DATE, info);

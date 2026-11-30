@@ -149,7 +149,7 @@
     <string name="about_update_dialog_title">發現新版本 %1$s</string>
     <string name="about_update_dialog_versions">目前版本：v%1$s → 最新版本：%2$s</string>
     <string name="about_update_dialog_apk_size">安裝檔大小：%1$s</string>
-    <string name="about_update_no_notes">此次發佈未附帶更新說明，可前往發佈頁查看詳情。</string>
+    <string name="about_update_no_notes">前往發佈頁查看更新詳情。</string>
     <string name="about_update_download_apk">下載 APK</string>
     <string name="about_update_open_release">查看發佈頁</string>
     <string name="about_section_project">專案與支援</string>

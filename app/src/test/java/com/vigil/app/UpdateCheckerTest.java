@@ -1,9 +1,78 @@
 package com.vigil.app;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Map;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class UpdateCheckerTest {
+    @Test public void apiRevalidatesCachedReleaseAndComparesItAgainstCurrentVersion() throws Exception {
+        String etag = "W/\"release-1\"";
+        FakeConnection first = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, 200,
+                Collections.singletonMap("ETag", etag),
+                "{\"tag_name\":\"v1.0.4\",\"body\":\"Release notes\"}");
+        FakeConnection unchanged = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, 304);
+        UpdateChecker.ReleaseClient client = releaseClient(first, unchanged);
+
+        UpdateChecker.Result update = client.checkLatest("1.0.3");
+        assertEquals(UpdateChecker.Status.UPDATE_AVAILABLE, update.status);
+        assertNull(first.getRequestProperty("If-None-Match"));
+
+        UpdateChecker.Result cached = client.checkLatest("1.0.4");
+        assertEquals(UpdateChecker.Status.UP_TO_DATE, cached.status);
+        assertEquals(etag, unchanged.getRequestProperty("If-None-Match"));
+        assertEquals("Release notes", cached.release.notes);
+        assertTrue(unchanged.disconnected);
+    }
+
+    @Test public void rateLimitedApiFallsBackToReleaseTagWithoutReadingHtml() throws Exception {
+        for (int code : new int[]{403, 429}) {
+            FakeConnection api = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, code);
+            FakeConnection page = new FakeConnection(UpdateChecker.LATEST_RELEASE_PAGE, 302,
+                    Collections.singletonMap("Location", "/maixuanfeng1/vigil/releases/tag/v1.0.4"),
+                    null);
+
+            UpdateChecker.Result result = releaseClient(api, page).checkLatest("1.0.3");
+
+            assertEquals(UpdateChecker.Status.UPDATE_AVAILABLE, result.status);
+            assertEquals("v1.0.4", result.release.tagName);
+            assertEquals(UpdateChecker.RELEASES_URL + "/tag/v1.0.4", result.release.releaseUrl);
+            assertNull(result.release.apkDownloadUrl);
+            assertFalse(page.getInstanceFollowRedirects());
+            assertNull(page.getRequestProperty("If-None-Match"));
+            assertTrue(api.disconnected);
+            assertTrue(page.disconnected);
+        }
+    }
+
+    @Test public void failedFallbackDoesNotReportCachedVersionAsLatest() throws Exception {
+        FakeConnection first = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, 200,
+                Collections.singletonMap("ETag", "\"old\""), "{\"tag_name\":\"v1.0.3\"}");
+        FakeConnection api = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, 403);
+        FakeConnection page = new FakeConnection(UpdateChecker.LATEST_RELEASE_PAGE, 302,
+                Collections.singletonMap("Location", "https://example.org/maixuanfeng1/vigil/releases/tag/v1.0.4"),
+                null);
+        UpdateChecker.ReleaseClient client = releaseClient(first, api, page);
+        assertEquals(UpdateChecker.Status.UP_TO_DATE, client.checkLatest("1.0.3").status);
+
+        UpdateChecker.Result result = client.checkLatest("1.0.3");
+        assertEquals(UpdateChecker.Status.RATE_LIMITED, result.status);
+        assertNull(result.release);
+    }
+
+    @Test public void apiRejectsUnsolicitedNotModifiedResponse() throws Exception {
+        FakeConnection api = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, 304);
+        assertEquals(UpdateChecker.Status.ERROR, releaseClient(api).checkLatest("1.0.3").status);
+    }
+
     @Test public void versionComparisonFollowsSemVerAndIgnoresVPrefixAndBuildMetadata() {
         assertEquals(Integer.valueOf(0), UpdateChecker.compareVersions("3.8.1", "v3.8.1"));
         assertEquals(Integer.valueOf(0), UpdateChecker.compareVersions("V3.8.1+20261127", "3.8.1"));
@@ -149,5 +218,43 @@ public class UpdateCheckerTest {
         assertTrue(pixel.contains("Device: Google Pixel 8"));
         assertTrue(pixel.contains("Architecture: 32-bit"));
         assertTrue(pixel.contains("Direct diagnostic access: Not granted"));
+    }
+
+    private static UpdateChecker.ReleaseClient releaseClient(FakeConnection... responses) {
+        ArrayDeque<FakeConnection> remaining = new ArrayDeque<>(Arrays.asList(responses));
+        return new UpdateChecker.ReleaseClient(url -> {
+            FakeConnection response = remaining.removeFirst();
+            assertEquals(response.getURL().toExternalForm(), url.toExternalForm());
+            return response;
+        });
+    }
+
+    private static final class FakeConnection extends HttpURLConnection {
+        private final Map<String, String> headers;
+        private final String body;
+        boolean disconnected;
+
+        FakeConnection(String url, int status) throws MalformedURLException {
+            this(url, status, Collections.emptyMap(), null);
+        }
+
+        FakeConnection(String url, int status, Map<String, String> headers, String body)
+                throws MalformedURLException {
+            super(new URL(url));
+            responseCode = status;
+            this.headers = headers;
+            this.body = body;
+        }
+
+        @Override public int getResponseCode() { return responseCode; }
+        @Override public String getHeaderField(String name) { return headers.get(name); }
+        @Override public void disconnect() { disconnected = true; }
+        @Override public boolean usingProxy() { return false; }
+        @Override public void connect() { }
+
+        @Override public InputStream getInputStream() {
+            assertNotNull("This response has no body to read", body);
+            return new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
+        }
     }
 }

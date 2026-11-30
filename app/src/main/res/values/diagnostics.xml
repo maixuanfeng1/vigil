@@ -150,7 +150,7 @@
     <string name="about_update_dialog_title">Update available: %1$s</string>
     <string name="about_update_dialog_versions">Current: v%1$s → Latest: %2$s</string>
     <string name="about_update_dialog_apk_size">APK size: %1$s</string>
-    <string name="about_update_no_notes">No release notes provided. Open the release page for details.</string>
+    <string name="about_update_no_notes">Open the release page for details.</string>
     <string name="about_update_download_apk">Download APK</string>
     <string name="about_update_open_release">Open release</string>
     <string name="about_section_project">Project &amp; support</string>
