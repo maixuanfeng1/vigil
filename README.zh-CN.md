@@ -8,6 +8,20 @@
 
 ---
 
+## 界面截图
+
+截图来自 Android 模拟器，应用检查结果为示例。点击图片可查看大图。
+
+| 连接 | 应用 | 设置 |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/zh-CN/connection.webp"><img src="docs/screenshots/zh-CN/connection.webp" width="248" alt="FCM 连接状态、关注应用摘要与网络检查"></a> | <a href="docs/screenshots/zh-CN/apps.webp"><img src="docs/screenshots/zh-CN/apps.webp" width="248" alt="关注应用的检查结果，以及待检查应用的底栏角标"></a> | <a href="docs/screenshots/zh-CN/settings.webp"><img src="docs/screenshots/zh-CN/settings.webp" width="248" alt="Shizuku 诊断授权、快捷设置磁贴与外观设置"></a> |
+
+| 选择关注应用 | 应用详情 | 关于 Vigil |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/zh-CN/app-picker.webp"><img src="docs/screenshots/zh-CN/app-picker.webp" width="248" alt="全屏应用选择器，支持搜索、筛选与勾选关注"></a> | <a href="docs/screenshots/zh-CN/app-details.webp"><img src="docs/screenshots/zh-CN/app-details.webp" width="248" alt="单个应用的推送检查、后台检查及系统设置直达入口"></a> | <a href="docs/screenshots/zh-CN/about.webp"><img src="docs/screenshots/zh-CN/about.webp" width="248" alt="Vigil 版本、检查更新按钮与项目支持入口"></a> |
+
+---
+
 ## 为什么做 Vigil
 
 在 HyperOS 上，一个应用能否及时收到推送、不被系统误杀，往往不只取决于 FCM 通道本身，而是由 **GMS 长连接、自启动策略、系统省电无限制名单、后台任务锁定、通知权限与停止状态** 共同决定。

@@ -8,6 +8,20 @@ A lightweight, strictly read-only, zero-background diagnostic console for HyperO
 
 ---
 
+## Screenshots
+
+Captured on an Android emulator with sample app-check results. Select an image to view it full size.
+
+| Connection | Apps | Settings |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/en/connection.webp"><img src="docs/screenshots/en/connection.webp" width="248" alt="FCM connection status, watched-app summary, and network check"></a> | <a href="docs/screenshots/en/apps.webp"><img src="docs/screenshots/en/apps.webp" width="248" alt="Watched apps with diagnostic results and a badge for apps needing review"></a> | <a href="docs/screenshots/en/settings.webp"><img src="docs/screenshots/en/settings.webp" width="248" alt="Diagnostic access via Shizuku, Quick Settings tile, and appearance controls"></a> |
+
+| Choose apps | App details | About Vigil |
+| :---: | :---: | :---: |
+| <a href="docs/screenshots/en/app-picker.webp"><img src="docs/screenshots/en/app-picker.webp" width="248" alt="Full-screen app picker with search, filters, and checkboxes"></a> | <a href="docs/screenshots/en/app-details.webp"><img src="docs/screenshots/en/app-details.webp" width="248" alt="Per-app push and background checks with direct links to system settings"></a> | <a href="docs/screenshots/en/about.webp"><img src="docs/screenshots/en/about.webp" width="248" alt="Vigil version, update check, and project support links"></a> |
+
+---
+
 ## Why Vigil
 
 On HyperOS, reliable app notifications depend on more than the FCM socket alone — they rely on the entire survival and delivery chain across **GMS live connection state, Autostart, battery/no-restrictions policy, Recents task locking, notification permissions, and Android stopped state**.
