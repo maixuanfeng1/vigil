@@ -1,16 +1,29 @@
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
-
-# Vigil · HyperOS 推送与后台诊断
-
-如果在 HyperOS 上遇到通知延迟或收不到通知，可以用 Vigil 看 FCM 是否连上，再检查应用的通知权限、自启动和后台任务锁定。Vigil 只读取状态，并提供对应的系统设置入口。
-
-[下载最新版 APK](https://github.com/maixuanfeng1/vigil/releases/latest/download/Vigil.apk)
+<div align="center">
+  <img src="docs/assets/vigil-logo.svg" width="96" height="96" alt="Vigil 图标" />
+  <h1>Vigil</h1>
+  <p><strong>HyperOS 推送与后台状态只读体检工具——帮你快速查清通知延迟原因，并一键直达对应系统设置。</strong></p>
+  <p>
+    <a href="https://github.com/maixuanfeng1/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/maixuanfeng1/vigil?style=flat-square&label=Release" alt="最新版本" /></a>
+    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square" alt="Android 7.0+" />
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/maixuanfeng1/vigil?style=flat-square" alt="MIT 许可协议" /></a>
+  </p>
+  <p>
+    <strong><a href="https://github.com/maixuanfeng1/vigil/releases/latest/download/Vigil.apk">下载最新版 APK</a></strong> ·
+    <a href="docs/DIRECT_DIAGNOSTIC_ACCESS.md">一次性诊断授权</a> ·
+    <a href="README.md">English</a> / <strong>简体中文</strong>
+  </p>
+</div>
 
 ---
 
-## 可以检查什么
+## 能做什么
 
-基础检查和系统设置入口可以直接使用。要自动读取 FCM 连接状态，需要先完成[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
+- **查看 FCM 实时连接状态**：严格区分 `已连接` / `已断开` / `未知`，支持控制中心快捷磁贴，以及一键直达 Google Play 服务 FCM 诊断页。
+- **集中体检应用的推送与后台状态**：在一处检查关注应用的 HyperOS 自启动、省电无限制名单与 Doze 豁免、后台任务锁定、通知权限和强行停止状态。
+- **一键直达对应系统设置**：发现异常项后直接跳转到该应用的通知、电池、应用详情或任务锁定管理页，不用层层翻找菜单。
+- **严格只读、零后台常驻**：免 Root，无前台服务、无常驻通知、无后台轮询；完成可选的一次性诊断授权后，即可停掉 Shizuku 并彻底关闭无线调试与开发者选项。
+
+基础检查和系统设置入口装上即可使用；要自动读取 FCM 连接状态，需要先完成[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
 
 | 维度 | 检测内容与来源 | 快捷操作与边界说明 |
 | --- | --- | --- |
