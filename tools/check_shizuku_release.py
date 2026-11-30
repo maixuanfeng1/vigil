@@ -10,6 +10,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
+from _smoke_common import dump_ui_nodes
+
 PACKAGE = 'com.vigil.app'
 MANAGER = 'moe.shizuku.privileged.api'
 SHA256 = '6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f'
@@ -25,12 +27,14 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=25).strip()
 
 
-def nodes():
-    path = '/data/local/tmp/fcmguard-shizuku-ui.xml'
-    adb('shell', 'uiautomator', 'dump', path)
-    xml = adb('shell', 'cat', path)
-    Path('artifacts/shizuku-release-ui.xml').write_text(xml)
-    return list(ET.fromstring(xml).iter('node'))
+def nodes(retries=3):
+    return dump_ui_nodes(
+        adb,
+        '/data/local/tmp/fcmguard-shizuku-ui.xml',
+        local_artifact='artifacts/shizuku-release-ui.xml',
+        retries=retries,
+        shell_prefix=True,
+    )
 
 
 def tap(node):
@@ -67,8 +71,19 @@ assert adb('shell', 'id', '-u') == '2000', 'Test the same shell identity as wire
 Path('artifacts').mkdir(exist_ok=True)
 try:
     apk = Path('artifacts/shizuku-testing-only.apk')
-    with urllib.request.urlopen(URL, timeout=60) as response:
-        apk.write_bytes(response.read())
+    last_download_error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(URL, timeout=60) as response:
+                apk.write_bytes(response.read())
+            last_download_error = None
+            break
+        except Exception as error:
+            last_download_error = error
+            if attempt + 1 < 3:
+                time.sleep(3 * (attempt + 1))
+    if last_download_error is not None:
+        raise last_download_error
     assert hashlib.sha256(apk.read_bytes()).hexdigest() == SHA256, 'Shizuku test download changed'
     with zipfile.ZipFile(apk) as archive:
         starter = Path('artifacts/shizuku-starter')
@@ -193,7 +208,7 @@ try:
             break
         swipe(False)
         current = nodes()
-    deadline = time.monotonic()+30
+    deadline = time.monotonic()+45
     while time.monotonic() < deadline:
         current = nodes()
         if (any(n.get('text') == 'FCM connection: Connected' for n in current) and

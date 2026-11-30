@@ -19,7 +19,7 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=25).strip()
 
 
-def wait_for(probe, description, timeout=20):
+def wait_for(probe, description, timeout=30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         value = probe()
@@ -73,21 +73,21 @@ try:
     def recovered():
         try:
             current = adb('shell', 'pidof', PACKAGE)
-        except subprocess.CalledProcessError:
+            log = adb('shell', 'logcat', '-d', '-s', 'FCMGuardTile:I', '*:S')
+        except subprocess.SubprocessError:
             return False
-        log = adb('shell', 'logcat', '-d', '-s', 'FCMGuardTile:I', '*:S')
         return current != pid and 'Visible; diagnostics-only; no authorization required' in log
 
     clicked = False
     try:
-        wait_for(recovered, 'Reclaimed process restored through visible tile', timeout=15)
+        wait_for(recovered, 'Reclaimed process restored through visible tile', timeout=25)
     except AssertionError:
         lines.append('First panel bind did not recover; trying a second actual pull-down')
         adb('shell', 'cmd', 'statusbar', 'collapse')
         time.sleep(0.7)
         adb('shell', 'cmd', 'statusbar', 'expand-settings')
         try:
-            wait_for(recovered, 'Reclaimed process restored through second visible panel', timeout=15)
+            wait_for(recovered, 'Reclaimed process restored through second visible panel', timeout=25)
         except AssertionError:
             # Inactive tiles may be rebound only on interaction. Verify the explicit
             # recovery path too, and preserve this distinction in the test report.

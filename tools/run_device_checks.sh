@@ -29,7 +29,7 @@ if [ "$ready" -lt 3 ]; then
   exit 1
 fi
 adb shell df -h /data
-./gradlew :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
+python3 tools/gradle_retry.py :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest --stacktrace
 # Optional fixed read-only queries run as shell. Observation and the dashboard
 # are tested separately without Shizuku in the application identity.
 adb push app/build/outputs/apk/debug/app-debug.apk /data/local/tmp/fcmguard-app.apk

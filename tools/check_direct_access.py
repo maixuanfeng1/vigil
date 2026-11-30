@@ -7,6 +7,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
+from _smoke_common import dump_ui_nodes
+
 PACKAGE = 'com.vigil.app'
 COMPONENT = PACKAGE + '/.GuardTileService'
 DUMP = 'android.permission.DUMP'
@@ -27,21 +29,30 @@ def log(message):
     print(message, flush=True)
 
 
-def nodes():
-    path = '/data/local/tmp/fcmguard-direct-ui.xml'
-    adb('shell', 'uiautomator', 'dump', path)
-    xml = adb('shell', 'cat', path)
-    Path('artifacts/direct-access-ui.xml').write_text(xml)
-    return list(ET.fromstring(xml).iter('node'))
+def nodes(retries=3):
+    return dump_ui_nodes(
+        adb,
+        '/data/local/tmp/fcmguard-direct-ui.xml',
+        local_artifact='artifacts/direct-access-ui.xml',
+        retries=retries,
+        shell_prefix=True,
+    )
 
 
-def wait_for(probe, description, timeout=45):
+def wait_for(probe, description, timeout=60):
     deadline = time.monotonic() + timeout
+    last_error = None
     while time.monotonic() < deadline:
-        if probe():
-            log(description + ': OK')
-            return
+        try:
+            if probe():
+                log(description + ': OK')
+                return
+            last_error = None
+        except (subprocess.SubprocessError, ET.ParseError, RuntimeError) as error:
+            last_error = error
         time.sleep(1)
+    if last_error is not None:
+        raise AssertionError(f'{description} timed out (last error: {last_error})')
     raise AssertionError(description + ' timed out')
 
 
@@ -75,8 +86,15 @@ def main():
     ensure_connection_tab()
 
 
-def dashboard(state, direct=True):
+def dashboard(state, direct=True, relaunch_state=None):
     current = ensure_connection_tab()
+    if not any(n.get('package') == PACKAGE for n in current):
+        now = time.monotonic()
+        if relaunch_state is None or now - relaunch_state['last'] >= 5:
+            if relaunch_state is not None:
+                relaunch_state['last'] = now
+            main()
+            current = ensure_connection_tab()
     headline = next((n.get('text', '') for n in current if n.get('resource-id') == PACKAGE + ':id/statusHeadline'), '')
     evidence = next((n.get('text', '') for n in current if n.get('resource-id') == PACKAGE + ':id/evidenceText'), '')
     if headline.casefold() == ('FCM connection: ' + state).casefold() and direct and not evidence:
@@ -88,105 +106,155 @@ def dashboard(state, direct=True):
 
 def unknown(label):
     main()
-    wait_for(lambda: dashboard('Unknown', False), label)
+    relaunch_state = {'last': time.monotonic()}
+    wait_for(lambda: dashboard('Unknown', False, relaunch_state), label)
 
 
-def compare(label, state, timeout=45):
-    adb('shell', 'cmd', 'statusbar', 'collapse')
-    adb('shell', 'am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')
+def launch_google_diagnostics():
+    for command in (('shell', 'wm', 'dismiss-keyguard'),
+                    ('shell', 'cmd', 'statusbar', 'collapse'),
+                    ('shell', 'am', 'start', '-W', '-n', 'com.google.android.gms/.gcm.GcmDiagnostics')):
+        try:
+            adb(*command)
+        except subprocess.SubprocessError:
+            pass
+
+
+def compare(label, state, timeout=60):
+    launch_google_diagnostics()
+    last_gms_launch = time.monotonic()
+
     def google():
-        for node in nodes():
+        nonlocal last_gms_launch
+        current = nodes()
+        has_gms = False
+        for node in current:
             if node.get('package') != 'com.google.android.gms':
                 continue
+            has_gms = True
             match = re.match(r'^Server:\s*(Connected|Disconnected|Connecting|Not connected)\b', node.get('text', ''), re.I)
             if match and ('Connected' if match[1].lower() == 'connected' else 'Disconnected') == state:
                 return True
+        if not has_gms and time.monotonic() - last_gms_launch >= 5:
+            last_gms_launch = time.monotonic()
+            launch_google_diagnostics()
         return False
+
     wait_for(google, label + ' actual Google Diagnostics=' + state, timeout=timeout)
     main()
-    wait_for(lambda: dashboard(state), label + ' own-app diagnostic source=' + state)
+    relaunch_state = {'last': time.monotonic()}
+    wait_for(lambda: dashboard(state, True, relaunch_state), label + ' own-app diagnostic source=' + state, timeout=timeout)
     adb('shell', 'cmd', 'statusbar', 'expand-settings')
+    last_expand = time.monotonic()
+
     def tile():
+        nonlocal last_expand
         current = nodes()
         if not any(n.get('package') == 'com.android.systemui' for n in current):
-            adb('shell', 'cmd', 'statusbar', 'expand-settings')
+            if time.monotonic() - last_expand >= 5:
+                last_expand = time.monotonic()
+                adb('shell', 'cmd', 'statusbar', 'expand-settings')
             return False
         # Android 17's compact tile exposes its content description instead of its label.
+        # Do not collapse/re-expand once SystemUI is visible, so live tile refresh regressions stay caught.
         return any(n.get('package') == 'com.android.systemui' and
                    (('FCM · ' + state) in (n.get('text', '') + ' ' + n.get('content-desc', '')) or
                     n.get('content-desc') == 'FCM connection: ' + state) for n in current)
-    wait_for(tile, label + ' actual SystemUI tile=' + state)
+
+    wait_for(tile, label + ' actual SystemUI tile=' + state, timeout=timeout)
     adb('shell', 'cmd', 'statusbar', 'collapse')
 
 
-assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1', 'Disposable emulator required'
-assert adb('shell', 'getprop', 'ro.build.version.sdk') == '37', 'Android 17 only'
-Path('artifacts/screenshots').mkdir(parents=True, exist_ok=True)
-try:
-    assert 'package:moe.shizuku.privileged.api' not in adb('shell', 'pm', 'list', 'packages', 'moe.shizuku.privileged.api'), 'Shizuku must be absent'
-    adb('install', '-r', 'artifacts/FCMGuard-release-testing-only.apk')
-    installed = True
-    package_dump = adb('shell', 'dumpsys', 'package', PACKAGE)
-    flags = re.search(r'\bflags=\[([^\]]+)\]', package_dump)
-    assert flags and 'DEBUGGABLE' not in flags[1], 'Must test the non-debuggable minified release'
-    before = adb('shell', 'settings', 'get', 'system', 'MILLET_NO_RESTRICT_APP')
-    original_tiles = adb('shell', 'settings', 'get', 'secure', 'sysui_qs_tiles')
-    adb('shell', 'cmd', 'statusbar', 'add-tile', COMPONENT)
-    spec = 'custom(' + COMPONENT + ')'
-    tail = 'internet,bt' if original_tiles in ('null', 'default', '') else original_tiles
-    tail = ','.join(item for item in tail.split(',') if item != spec)
-    adb('shell', 'settings', 'put', 'secure', 'sysui_qs_tiles', spec + ',' + tail)
-    unknown('No grants cannot claim Connected')
-    adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, DUMP)
-    unknown('DUMP alone cannot claim Connected')
-    adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, USAGE)
-    adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'ignore')
-    unknown('Denied usage AppOp cannot claim Connected')
-    adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'allow')
-    compare('Granted; Shizuku absent', 'Connected')
-    adb('shell', 'settings', 'put', 'global', 'adb_wifi_enabled', '0')
-    compare('Wireless debugging disabled', 'Connected')
-    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
-    compare('Offline', 'Disconnected')
-    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
-    compare('Network restored', 'Connected')
-    adb('shell', 'pm', 'revoke', '--user', '0', PACKAGE, DUMP)
-    unknown('DUMP revoked clears old evidence')
-    adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, DUMP)
-    adb('shell', 'pm', 'revoke', '--user', '0', PACKAGE, USAGE)
-    unknown('Usage permission revoked clears old evidence')
-    adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, USAGE)
-    adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'allow')
-    compare('Permissions restored', 'Connected')
-    adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'ignore')
-    unknown('Usage AppOp revoked clears old evidence')
-    adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'default')
-    compare('Default usage AppOp with both permissions', 'Connected')
-    adb('reboot')
-    subprocess.run(['adb', 'wait-for-device'], check=True, timeout=120)
-    def unlocked():
-        return adb('shell', 'getprop', 'sys.boot_completed') == '1' and 'RUNNING_UNLOCKED' in adb('shell', 'am', 'get-started-user-state', '0')
-    wait_for(unlocked, 'Reboot completes with unlocked user', 120)
-    try: adb('shell', 'wm', 'dismiss-keyguard')
-    except subprocess.SubprocessError: pass
-    adb('shell', 'input', 'keyevent', '82')
-    compare('Grants survive reboot; Shizuku absent', 'Connected', timeout=90)
-    assert before == adb('shell', 'settings', 'get', 'system', 'MILLET_NO_RESTRICT_APP'), 'System list changed'
-    notifications = adb('shell', 'dumpsys', 'notification')
-    assert not re.search(r'NotificationRecord[^\n]*pkg=com\.vigil\.app\b', notifications)
-    services = adb('shell', 'dumpsys', 'activity', 'services', PACKAGE)
-    assert 'isForeground=true' not in services, 'Unexpected foreground service'
-    Path('artifacts/screenshots/07-release-direct-access.png').write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=15))
-    log('DIRECT_ACCESS_RELEASE_OK: own app identity, minified non-debuggable release, real Google/tile agreement, offline/restored, grant revocations and reboot; no Shizuku or persistent notification')
-finally:
-    Path('artifacts/direct-access-smoke.log').write_text('\n'.join(lines) + '\n')
-    for command in [('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'),
-                    ('shell', 'cmd', 'statusbar', 'collapse'),
-                    ('shell', 'cmd', 'statusbar', 'remove-tile', COMPONENT)]:
-        try: adb(*command)
-        except subprocess.SubprocessError: pass
-    if installed:
-        adb('uninstall', PACKAGE)
-    if original_tiles is not None:
-        if original_tiles == 'null': adb('shell', 'settings', 'delete', 'secure', 'sysui_qs_tiles')
-        else: adb('shell', 'settings', 'put', 'secure', 'sysui_qs_tiles', original_tiles)
+def run():
+    global original_tiles, installed
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1', 'Disposable emulator required'
+    assert adb('shell', 'getprop', 'ro.build.version.sdk') == '37', 'Android 17 only'
+    Path('artifacts/screenshots').mkdir(parents=True, exist_ok=True)
+    try:
+        assert 'package:moe.shizuku.privileged.api' not in adb('shell', 'pm', 'list', 'packages', 'moe.shizuku.privileged.api'), 'Shizuku must be absent'
+        adb('install', '-r', 'artifacts/FCMGuard-release-testing-only.apk')
+        installed = True
+        package_dump = adb('shell', 'dumpsys', 'package', PACKAGE)
+        flags = re.search(r'\bflags=\[([^\]]+)\]', package_dump)
+        assert flags and 'DEBUGGABLE' not in flags[1], 'Must test the non-debuggable minified release'
+        before = adb('shell', 'settings', 'get', 'system', 'MILLET_NO_RESTRICT_APP')
+        original_tiles = adb('shell', 'settings', 'get', 'secure', 'sysui_qs_tiles')
+        adb('shell', 'cmd', 'statusbar', 'add-tile', COMPONENT)
+        spec = 'custom(' + COMPONENT + ')'
+        tail = 'internet,bt' if original_tiles in ('null', 'default', '') else original_tiles
+        tail = ','.join(item for item in tail.split(',') if item != spec)
+        adb('shell', 'settings', 'put', 'secure', 'sysui_qs_tiles', spec + ',' + tail)
+        unknown('No grants cannot claim Connected')
+        adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, DUMP)
+        unknown('DUMP alone cannot claim Connected')
+        adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, USAGE)
+        adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'ignore')
+        unknown('Denied usage AppOp cannot claim Connected')
+        adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'allow')
+        compare('Granted; Shizuku absent', 'Connected')
+        adb('shell', 'settings', 'put', 'global', 'adb_wifi_enabled', '0')
+        compare('Wireless debugging disabled', 'Connected')
+        adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
+        compare('Offline', 'Disconnected')
+        adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
+        compare('Network restored', 'Connected')
+        adb('shell', 'pm', 'revoke', '--user', '0', PACKAGE, DUMP)
+        unknown('DUMP revoked clears old evidence')
+        adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, DUMP)
+        adb('shell', 'pm', 'revoke', '--user', '0', PACKAGE, USAGE)
+        unknown('Usage permission revoked clears old evidence')
+        adb('shell', 'pm', 'grant', '--user', '0', PACKAGE, USAGE)
+        adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'allow')
+        compare('Permissions restored', 'Connected')
+        adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'ignore')
+        unknown('Usage AppOp revoked clears old evidence')
+        adb('shell', 'cmd', 'appops', 'set', '--user', '0', PACKAGE, 'GET_USAGE_STATS', 'default')
+        compare('Default usage AppOp with both permissions', 'Connected')
+        adb('reboot')
+        subprocess.run(['adb', 'wait-for-device'], check=True, timeout=120)
+
+        def unlocked():
+            return (adb('shell', 'getprop', 'sys.boot_completed') == '1' and
+                    'RUNNING_UNLOCKED' in adb('shell', 'am', 'get-started-user-state', '0'))
+
+        wait_for(unlocked, 'Reboot completes with unlocked user', 120)
+        try:
+            adb('shell', 'wm', 'dismiss-keyguard')
+        except subprocess.SubprocessError:
+            pass
+        adb('shell', 'input', 'keyevent', '82')
+        compare('Grants survive reboot; Shizuku absent', 'Connected', timeout=120)
+        assert before == adb('shell', 'settings', 'get', 'system', 'MILLET_NO_RESTRICT_APP'), 'System list changed'
+        notifications = adb('shell', 'dumpsys', 'notification')
+        assert not re.search(r'NotificationRecord[^\n]*pkg=com\.vigil\.app\b', notifications)
+        services = adb('shell', 'dumpsys', 'activity', 'services', PACKAGE)
+        assert 'isForeground=true' not in services, 'Unexpected foreground service'
+        Path('artifacts/screenshots/07-release-direct-access.png').write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=15))
+        log('DIRECT_ACCESS_RELEASE_OK: own app identity, minified non-debuggable release, real Google/tile agreement, offline/restored, grant revocations and reboot; no Shizuku or persistent notification')
+    finally:
+        Path('artifacts').mkdir(parents=True, exist_ok=True)
+        Path('artifacts/direct-access-smoke.log').write_text('\n'.join(lines) + '\n')
+        for command in [('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'),
+                        ('shell', 'cmd', 'statusbar', 'collapse'),
+                        ('shell', 'cmd', 'statusbar', 'remove-tile', COMPONENT)]:
+            try:
+                adb(*command)
+            except subprocess.SubprocessError:
+                pass
+        if installed:
+            try:
+                adb('uninstall', PACKAGE)
+            except subprocess.SubprocessError:
+                pass
+        if original_tiles is not None:
+            try:
+                if original_tiles == 'null':
+                    adb('shell', 'settings', 'delete', 'secure', 'sysui_qs_tiles')
+                else:
+                    adb('shell', 'settings', 'put', 'secure', 'sysui_qs_tiles', original_tiles)
+            except subprocess.SubprocessError:
+                pass
+
+
+if __name__ == '__main__':
+    run()

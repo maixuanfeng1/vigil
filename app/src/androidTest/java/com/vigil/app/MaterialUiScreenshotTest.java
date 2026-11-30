@@ -55,6 +55,7 @@ public class MaterialUiScreenshotTest {
                 new Intent(context, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         instrumentation.waitForIdleSync();
+        PushDashboardTest.awaitViewShown(activity, R.id.bottomNav);
         PushDashboardTest.awaitApps(activity);
         SystemClock.sleep(400);
         if ("03-compact-320dp".equals(name) || "04-compact-large-font".equals(name)) {
@@ -106,6 +107,7 @@ public class MaterialUiScreenshotTest {
             saveScreenshot(instrumentation, context, name + "-app-picker");
             instrumentation.runOnMainSync(picker::finish);
             instrumentation.waitForIdleSync();
+            PushDashboardTest.awaitViewShown(activity, R.id.bottomNav);
             PushDashboardTest.awaitApps(activity);
             instrumentation.runOnMainSync(() -> {
                 PushDashboardTest.showExamples(activity);
