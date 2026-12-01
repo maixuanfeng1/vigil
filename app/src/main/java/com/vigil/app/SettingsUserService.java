@@ -38,8 +38,8 @@ public final class SettingsUserService extends ISettingsService.Stub {
         DiagnosticGrantTarget.requireOwnPackage(run("/system/bin/cmd", "package", "list", "packages", "-U",
                 "--user", user, "--uid", Integer.toString(caller)), caller);
         // The package, permissions and operations are constants; no caller-provided command is run.
-        run("/system/bin/pm", "grant", "--user", user, BuildConfig.APPLICATION_ID, DirectGmsAccess.DUMP);
-        run("/system/bin/pm", "grant", "--user", user, BuildConfig.APPLICATION_ID, DirectGmsAccess.USAGE);
+        run(DiagnosticGrantTarget.grantPermissionCommand(user, DirectGmsAccess.DUMP));
+        run(DiagnosticGrantTarget.grantPermissionCommand(user, DirectGmsAccess.USAGE));
         // Intentionally allow ACCESS_RESTRICTED_SETTINGS before GET_USAGE_STATS on Android 13+ so
         // OEM permission sync (e.g. HyperOS) does not later downgrade GET_USAGE_STATS to ignore.
         String[] allowRestricted = DiagnosticGrantTarget.restrictedSettingsCommand(user, Build.VERSION.SDK_INT);

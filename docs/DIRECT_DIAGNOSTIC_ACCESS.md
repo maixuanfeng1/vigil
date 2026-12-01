@@ -14,7 +14,7 @@ Vigil 可以用应用自身的诊断权限读取自动连接状态。授予该�
 
 ## 手动通过 ADB 授权
 
-先安装 3.3.0 或更新版本。覆盖升级前先核对 [签名兼容范围](BUILDING.md#upgrade-compatibility)。将手机连接到可信电脑的 ADB 后，主用户（用户编号 `0`）执行以下命令。
+无需安装 Shizuku。先安装 3.3.0 或更新版本。新版 Vigil 也可直接在「设置 → 诊断权限 → 通过电脑 ADB 授权」查看、复制或分享适配当前用户编号的授权命令。覆盖升级前先核对 [签名兼容范围](BUILDING.md#upgrade-compatibility)。将手机连接到可信电脑的 ADB 后，主用户（用户编号 `0`）执行以下命令。
 
 ```sh
 adb shell pm grant --user 0 com.vigil.app android.permission.DUMP

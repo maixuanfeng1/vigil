@@ -21,6 +21,10 @@ final class DiagnosticGrantTarget {
         throw new SecurityException("Caller does not own this application");
     }
 
+    static String[] grantPermissionCommand(String user, String permission) {
+        return new String[]{"/system/bin/pm", "grant", "--user", user, BuildConfig.APPLICATION_ID, permission};
+    }
+
     static String[] restrictedSettingsCommand(String user, int sdkInt) {
         if (sdkInt < 33) return null;
         return new String[]{"/system/bin/cmd", "appops", "set", "--user", user,
@@ -30,6 +34,32 @@ final class DiagnosticGrantTarget {
     static String[] usageStatsCommand(String user) {
         return new String[]{"/system/bin/cmd", "appops", "set", "--user", user,
                 BuildConfig.APPLICATION_ID, USAGE_STATS_OP, "allow"};
+    }
+
+    static String adbGrantCommands(int userId, int sdkInt) {
+        if (userId < 0) throw new IllegalArgumentException("Invalid user");
+        String user = Integer.toString(userId);
+        StringBuilder commands = new StringBuilder();
+        appendAdbShellCommand(commands, grantPermissionCommand(user, DirectGmsAccess.DUMP)).append('\n');
+        appendAdbShellCommand(commands, grantPermissionCommand(user, DirectGmsAccess.USAGE)).append('\n');
+        String[] restricted = restrictedSettingsCommand(user, sdkInt);
+        if (restricted != null) {
+            appendAdbShellCommand(commands, restricted).append('\n');
+        }
+        appendAdbShellCommand(commands, usageStatsCommand(user));
+        return commands.toString();
+    }
+
+    private static StringBuilder appendAdbShellCommand(StringBuilder out, String[] command) {
+        out.append("adb shell");
+        for (int i = 0; i < command.length; i++) {
+            String part = command[i];
+            if (i == 0 && part.startsWith("/system/bin/")) {
+                part = part.substring("/system/bin/".length());
+            }
+            out.append(' ').append(part);
+        }
+        return out;
     }
 
     static boolean isRestrictedSettingsModeDenied(int sdkInt, int mode) {
