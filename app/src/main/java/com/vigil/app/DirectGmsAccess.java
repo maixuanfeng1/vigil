@@ -25,6 +25,21 @@ final class DirectGmsAccess {
         } catch (RuntimeException denied) { return false; }
     }
 
+    static boolean isRestrictedSettingsDenied(Context context) {
+        if (Build.VERSION.SDK_INT < 33) return false;
+        try {
+            AppOpsManager ops = context.getSystemService(AppOpsManager.class);
+            if (ops == null) return false;
+            int mode = ops.unsafeCheckOpNoThrow(
+                    DiagnosticGrantTarget.RESTRICTED_SETTINGS_OPSTR,
+                    Process.myUid(),
+                    context.getPackageName());
+            return DiagnosticGrantTarget.isRestrictedSettingsModeDenied(Build.VERSION.SDK_INT, mode);
+        } catch (RuntimeException unsupported) {
+            return false;
+        }
+    }
+
     static String query() { return SettingsUserService.readGcmState(Process.myUid() / 100000); }
     private DirectGmsAccess() { }
 }

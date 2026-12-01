@@ -97,6 +97,7 @@
     <string name="scan_failed">Could not refresh app checks</string>
     <string name="shortcut_fcm_diagnostics">FCM diagnostics</string>
     <string name="direct_grant_ready">Ready · works without Shizuku running</string>
+    <string name="direct_grant_ready_restricted_warning">Ready · restricted settings still blocked; OEM sync may revoke access later</string>
     <string name="direct_grant_missing">Not granted · grant once for automatic FCM and lock checks</string>
     <string name="direct_evidence">Read source: app diagnostic permissions</string>
     <string name="shizuku_connecting">Connecting…</string>
@@ -108,6 +109,7 @@
     <string name="shizuku_grant_consent">Allow Vigil to read system diagnostics and app usage. Vigil uses this access to check FCM and, when needed, Recents lock status. On Android 13+, it also tries to allow restricted settings for Vigil so the system does not revoke usage access.\n\nAfter verification, you can stop Shizuku and turn off debugging.</string>
     <string name="shizuku_grant_confirm">Grant diagnostic access</string>
     <string name="shizuku_grant_success">Access verified. You can stop Shizuku and turn off debugging.</string>
+    <string name="shizuku_grant_success_restricted_warning">Access verified, but restricted settings stayed blocked. If access stops later, allow restricted settings in App info.</string>
     <string name="shizuku_grant_failed">Access is incomplete. Check Shizuku and retry.</string>
     <string name="tile_shizuku_not_running">Shizuku not running · tap for diagnostics</string>
     <string name="search_apps_hint">Search name or package</string>
