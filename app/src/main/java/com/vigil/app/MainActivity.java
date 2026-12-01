@@ -44,6 +44,7 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView list;
     AppListAdapter appAdapter;
     AlertDialog shizukuConsentDialog;
+    AlertDialog activeAdbGrantDialog;
     AlertDialog activeLockHelpDialog;
     BottomSheetDialog activeAppSheet;
     private String activeSheetPackage;
@@ -130,6 +131,7 @@ public class MainActivity extends AppCompatActivity {
         ui(R.id.settingsScroll).setVisibility(tabId == R.id.nav_settings ? View.VISIBLE : View.GONE);
         updateConnectionRefresh();
         if (tabId == R.id.nav_apps) maybeRestoreListState();
+        else if (tabId == R.id.nav_settings && resumed) refreshDiagnosticGrantState();
     }
 
     private void updateConnectionRefresh() {
@@ -145,6 +147,7 @@ public class MainActivity extends AppCompatActivity {
             list.scrollToPosition(0);
         } else if (tabId == R.id.nav_settings) {
             ((NestedScrollView) ui(R.id.settingsScroll)).scrollTo(0, 0);
+            refreshDiagnosticGrantState();
         } else {
             ((NestedScrollView) ui(R.id.connectionScroll)).scrollTo(0, 0);
         }
@@ -233,6 +236,7 @@ public class MainActivity extends AppCompatActivity {
         ui(R.id.showAllBtn).setOnClickListener(v -> { showAll = !showAll; restoredListState = null; renderApps(); });
         ui(R.id.addTileBtn).setOnClickListener(v -> addTile());
         ui(R.id.shizukuGrantBtn).setOnClickListener(v -> showShizukuGrant());
+        ui(R.id.adbGrantBtn).setOnClickListener(v -> showAdbGrantDialog());
         RadioGroup appearance = ui(R.id.appearanceGroup);
         appearance.check(ThemeHelper.MODE_DARK.equals(mode) ? R.id.themeDark : ThemeHelper.MODE_LIGHT.equals(mode) ? R.id.themeLight : R.id.themeSystem);
         appearance.setOnCheckedChangeListener((v, id) -> {
@@ -307,6 +311,11 @@ public class MainActivity extends AppCompatActivity {
             shizukuConsentDialog.setOnDismissListener(null);
             shizukuConsentDialog.dismiss();
             shizukuConsentDialog = null;
+        }
+        if (activeAdbGrantDialog != null) {
+            activeAdbGrantDialog.setOnDismissListener(null);
+            activeAdbGrantDialog.dismiss();
+            activeAdbGrantDialog = null;
         }
         if (activeLockHelpDialog != null) {
             activeLockHelpDialog.setOnDismissListener(null);
@@ -409,6 +418,81 @@ public class MainActivity extends AppCompatActivity {
                 ownAccess ? R.string.shizuku_grant_done :
                 preparing ? R.string.shizuku_connecting : R.string.shizuku_grant_title);
         grant.setEnabled(!ownAccess && !grantingDiagnosticAccess && !preparing);
+        MaterialButton adbGrant = ui(R.id.adbGrantBtn);
+        adbGrant.setVisibility(!ownAccess || restrictedDenied ? View.VISIBLE : View.GONE);
+        adbGrant.setEnabled(!grantingDiagnosticAccess && !preparing);
+    }
+    void refreshDiagnosticGrantState() {
+        if (isFinishing() || isDestroyed()) return;
+        if (DirectGmsAccess.isReady(this)) {
+            EnhancedStatus.Snapshot snapshot = EnhancedRuntime.snapshot(this);
+            if (snapshot.currentResult(SystemClock.elapsedRealtime()) == EnhancedStatus.Result.NOT_CHECKED) {
+                EnhancedRuntime.invalidate(this);
+                SettingsGuard.invalidateLockedAppsCache();
+                requestAppRefresh();
+            }
+        }
+        renderConnection();
+    }
+    private boolean copyAdbCommands(String commands) {
+        try {
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard == null) return false;
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.adb_grant_title), commands));
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+    void showAdbGrantDialog() {
+        if (isFinishing() || isDestroyed() || grantingDiagnosticAccess || temporaryShizukuSetup || awaitingShizukuConsent) {
+            return;
+        }
+        if (DirectGmsAccess.isReady(this) && !DirectGmsAccess.isRestrictedSettingsDenied(this)) {
+            refreshDiagnosticGrantState();
+            return;
+        }
+        if (activeAdbGrantDialog != null && activeAdbGrantDialog.isShowing()) {
+            activeAdbGrantDialog.dismiss();
+        }
+        int userId = DiagnosticGrantTarget.userForUid(android.os.Process.myUid());
+        String commands = DiagnosticGrantTarget.adbGrantCommands(userId, Build.VERSION.SDK_INT);
+        View content = LayoutInflater.from(this).inflate(R.layout.dialog_adb_grant, null);
+        ((TextView) content.findViewById(R.id.adbGrantCommands)).setText(commands);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.adb_grant_title)
+                .setView(content)
+                .setPositiveButton(R.string.adb_grant_copy, null)
+                .setNeutralButton(R.string.adb_grant_share, (d, which) -> {
+                    Intent send = new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.adb_grant_title))
+                            .putExtra(Intent.EXTRA_TEXT, commands);
+                    try {
+                        startActivity(Intent.createChooser(send, getString(R.string.adb_grant_title)));
+                    } catch (RuntimeException ignored) {
+                        message(getString(R.string.page_missing));
+                    }
+                })
+                .setNegativeButton(R.string.about_close_action, null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (activeAdbGrantDialog == dialog) activeAdbGrantDialog = null;
+            refreshDiagnosticGrantState();
+        });
+        activeAdbGrantDialog = dialog;
+        dialog.show();
+        Button copyButton = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        if (copyButton != null) {
+            copyButton.setOnClickListener(v -> {
+                if (copyAdbCommands(commands)) {
+                    dialog.dismiss();
+                    message(getString(R.string.adb_grant_copied));
+                } else {
+                    message(getString(R.string.adb_grant_copy_failed));
+                }
+            });
+        }
     }
     void showShizukuGrant() {
         if (grantingDiagnosticAccess || DirectGmsAccess.isReady(this)) return;
@@ -456,6 +540,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void presentShizukuConsentDialog() {
         if (shizukuConsentDialog != null && shizukuConsentDialog.isShowing()) return;
+        if (activeAdbGrantDialog != null && activeAdbGrantDialog.isShowing()) {
+            activeAdbGrantDialog.dismiss();
+        }
         shizukuConsentDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.shizuku_grant_title)
                 .setMessage(R.string.shizuku_grant_consent)

@@ -49,4 +49,27 @@ public class DiagnosticGrantTargetTest {
         assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 3));
         assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(37, 2));
     }
+    @Test public void adbGrantCommandsMatchProfileAndAndroidVersion() {
+        assertArrayEquals(
+                new String[]{"/system/bin/pm", "grant", "--user", "0",
+                        BuildConfig.APPLICATION_ID, DirectGmsAccess.DUMP},
+                DiagnosticGrantTarget.grantPermissionCommand("0", DirectGmsAccess.DUMP));
+        String pre13 = DiagnosticGrantTarget.adbGrantCommands(0, 32);
+        assertEquals(
+                "adb shell pm grant --user 0 " + BuildConfig.APPLICATION_ID + " android.permission.DUMP\n"
+                        + "adb shell pm grant --user 0 " + BuildConfig.APPLICATION_ID + " android.permission.PACKAGE_USAGE_STATS\n"
+                        + "adb shell cmd appops set --user 0 " + BuildConfig.APPLICATION_ID + " GET_USAGE_STATS allow",
+                pre13);
+        String api33 = DiagnosticGrantTarget.adbGrantCommands(999, 33);
+        assertEquals(
+                "adb shell pm grant --user 999 " + BuildConfig.APPLICATION_ID + " android.permission.DUMP\n"
+                        + "adb shell pm grant --user 999 " + BuildConfig.APPLICATION_ID + " android.permission.PACKAGE_USAGE_STATS\n"
+                        + "adb shell cmd appops set --user 999 " + BuildConfig.APPLICATION_ID + " ACCESS_RESTRICTED_SETTINGS allow\n"
+                        + "adb shell cmd appops set --user 999 " + BuildConfig.APPLICATION_ID + " GET_USAGE_STATS allow",
+                api33);
+        try {
+            DiagnosticGrantTarget.adbGrantCommands(-1, 37);
+            fail("Accepted negative user ID");
+        } catch (IllegalArgumentException expected) { }
+    }
 }

@@ -47,6 +47,7 @@ public class PushDashboardTest {
    activity.selectTab(R.id.nav_settings);
    assertEquals(0, c.getResources().getIdentifier("observeSwitch", "id", c.getPackageName()));
    assertTrue(activity.ui(R.id.shizukuGrantBtn).isShown());
+   assertTrue(activity.ui(R.id.adbGrantBtn).isShown());
    assertTrue(activity.ui(R.id.addTileBtn).isShown());
    assertTrue(activity.ui(R.id.appearanceGroup).isShown());
    assertTrue(activity.ui(R.id.aboutCard).isShown());
@@ -140,6 +141,50 @@ public class PushDashboardTest {
    fail("An ordinary application process must not grant protected permissions");
   } catch (SecurityException expected) { }
   assertFalse(DirectGmsAccess.isReady(c));
+ }
+ @Test public void adbGrantDialogDisplaysAndCopiesCurrentUserCommands() {
+  String expected = DiagnosticGrantTarget.adbGrantCommands(
+      DiagnosticGrantTarget.userForUid(android.os.Process.myUid()), android.os.Build.VERSION.SDK_INT);
+  String sentinel = "vigil-adb-sentinel-" + android.os.SystemClock.elapsedRealtime();
+  in.runOnMainSync(() -> activity.selectTab(R.id.nav_settings));
+  awaitViewShown(activity, R.id.adbGrantBtn);
+  in.runOnMainSync(() -> {
+   ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+   assertNotNull(clipboard);
+   clipboard.setPrimaryClip(ClipData.newPlainText("sentinel", sentinel));
+   TextView adbBtn = activity.ui(R.id.adbGrantBtn);
+   assertTrue(adbBtn.isShown());
+   assertEquals(c.getString(R.string.adb_grant_title), adbBtn.getText().toString());
+   adbBtn.performClick();
+   assertNotNull(activity.activeAdbGrantDialog);
+   assertTrue(activity.activeAdbGrantDialog.isShowing());
+   TextView commandsView = activity.activeAdbGrantDialog.findViewById(R.id.adbGrantCommands);
+   assertNotNull(commandsView);
+   assertEquals(expected, commandsView.getText().toString());
+   Button copyButton = activity.activeAdbGrantDialog.getButton(DialogInterface.BUTTON_POSITIVE);
+   assertNotNull(copyButton);
+   copyButton.performClick();
+  });
+  AtomicReference<String> copied = new AtomicReference<>();
+  AtomicReference<Boolean> dialogCleared = new AtomicReference<>(false);
+  long deadline = android.os.SystemClock.elapsedRealtime() + 5000L;
+  do {
+   in.waitForIdleSync();
+   in.runOnMainSync(() -> {
+    dialogCleared.set(activity.activeAdbGrantDialog == null);
+    if (activity.hasWindowFocus()) {
+     ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+     ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+     if (clip != null && clip.getItemCount() > 0 && clip.getItemAt(0).getText() != null) {
+      copied.set(clip.getItemAt(0).getText().toString());
+     }
+    }
+   });
+   if (Boolean.TRUE.equals(dialogCleared.get()) && expected.equals(copied.get())) break;
+   android.os.SystemClock.sleep(50L);
+  } while (android.os.SystemClock.elapsedRealtime() < deadline);
+  assertTrue("ADB grant dialog reference should clear on dismiss", Boolean.TRUE.equals(dialogCleared.get()));
+  assertEquals(expected, copied.get());
  }
  @Test public void upgradeRemovesManualRecordsButPreservesUserPreferences() {
   Set<String> chosen=new HashSet<>(Arrays.asList("com.example.chat"));
@@ -485,12 +530,14 @@ public class PushDashboardTest {
     activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.CONNECTING,
         EnhancedStatus.Result.NOT_CHECKED,0,0));
     assertFalse(activity.ui(R.id.shizukuGrantBtn).isEnabled());
+    assertFalse(activity.ui(R.id.adbGrantBtn).isEnabled());
     assertEquals(c.getString(R.string.shizuku_connecting),((TextView)activity.ui(R.id.shizukuGrantBtn)).getText().toString());
     // A completed/expired bind must restore a usable grant action.
     try { binding.setBoolean(null,false); } catch (IllegalAccessException e) { throw new AssertionError(e); }
     activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.CONNECTING,
         EnhancedStatus.Result.NOT_CHECKED,0,0));
     assertTrue(activity.ui(R.id.shizukuGrantBtn).isEnabled());
+    assertTrue(activity.ui(R.id.adbGrantBtn).isEnabled());
     assertEquals(c.getString(R.string.shizuku_grant_title),((TextView)activity.ui(R.id.shizukuGrantBtn)).getText().toString());
    });
   } finally { in.runOnMainSync(() -> {
@@ -885,6 +932,7 @@ public class PushDashboardTest {
      activity.renderEnhanced(new EnhancedStatus.Snapshot(
          EnhancedStatus.Access.NOT_AUTHORIZED, EnhancedStatus.Result.NOT_CHECKED, 0, 0));
      assertFalse(activity.ui(R.id.shizukuGrantBtn).isEnabled());
+     assertFalse(activity.ui(R.id.adbGrantBtn).isEnabled());
      assertEquals(c.getString(R.string.shizuku_connecting),
          ((TextView) activity.ui(R.id.shizukuGrantBtn)).getText().toString());
      ShizukuBridge.clearStalePermissionRequest();
@@ -893,6 +941,7 @@ public class PushDashboardTest {
      assertFalse(DiagnosticPreferences.enhanced(c));
      assertFalse(DiagnosticPreferences.prefs(c).contains("shizuku_temporary_setup"));
      assertTrue(activity.ui(R.id.shizukuGrantBtn).isEnabled());
+     assertTrue(activity.ui(R.id.adbGrantBtn).isEnabled());
      assertEquals(c.getString(R.string.shizuku_grant_title),
          ((TextView) activity.ui(R.id.shizukuGrantBtn)).getText().toString());
     } catch (IllegalAccessException e) { throw new AssertionError(e); }
