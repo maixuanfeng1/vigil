@@ -398,7 +398,10 @@ public class MainActivity extends AppCompatActivity {
             evidenceView.setVisibility(View.VISIBLE);
         }
         boolean ownAccess = DirectGmsAccess.isReady(this);
-        set(R.id.directGrantText, getString(ownAccess ? R.string.direct_grant_ready : R.string.direct_grant_missing));
+        boolean restrictedDenied = ownAccess && DirectGmsAccess.isRestrictedSettingsDenied(this);
+        set(R.id.directGrantText, getString(ownAccess
+                ? (restrictedDenied ? R.string.direct_grant_ready_restricted_warning : R.string.direct_grant_ready)
+                : R.string.direct_grant_missing));
         MaterialButton grant = ui(R.id.shizukuGrantBtn);
         boolean preparing = (temporaryShizukuSetup || awaitingShizukuConsent) &&
                 (ShizukuBridge.isConnecting() || ShizukuBridge.isRequestingPermission());
@@ -483,6 +486,7 @@ public class MainActivity extends AppCompatActivity {
             catch (Exception failure) { android.util.Log.w("FCMGuardGrant", "Diagnostic permission request failed", failure); }
             // Verify the actual grants in this app, including when the helper dies before replying.
             boolean ready = DirectGmsAccess.isReady(app);
+            boolean restrictedDenied = ready && DirectGmsAccess.isRestrictedSettingsDenied(app);
             runOnUiThread(() -> {
                 grantingDiagnosticAccess = false;
                 EnhancedRuntime.invalidate(app);
@@ -507,7 +511,9 @@ public class MainActivity extends AppCompatActivity {
                         }
                     });
                 }
-                message(getString(ready ? R.string.shizuku_grant_success : R.string.shizuku_grant_failed));
+                message(getString(ready
+                        ? (restrictedDenied ? R.string.shizuku_grant_success_restricted_warning : R.string.shizuku_grant_success)
+                        : R.string.shizuku_grant_failed));
             });
         });
     }

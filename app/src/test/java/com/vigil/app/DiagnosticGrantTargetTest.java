@@ -37,4 +37,16 @@ public class DiagnosticGrantTargetTest {
                         BuildConfig.APPLICATION_ID, "GET_USAGE_STATS", "allow"},
                 DiagnosticGrantTarget.usageStatsCommand("0"));
     }
+    @Test public void restrictedSettingsDeniedDetectionMatchesAndroid13ModesOnly() {
+        assertEquals("android:access_restricted_settings", DiagnosticGrantTarget.RESTRICTED_SETTINGS_OPSTR);
+        for (int mode : new int[]{0, 1, 2, 3}) {
+            assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(24, mode));
+            assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(32, mode));
+        }
+        assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 0));
+        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 1));
+        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 2));
+        assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 3));
+        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(37, 2));
+    }
 }

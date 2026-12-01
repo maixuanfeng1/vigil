@@ -96,6 +96,7 @@
     <string name="scan_failed">無法重新整理應用程式檢查</string>
     <string name="shortcut_fcm_diagnostics">FCM 診斷</string>
     <string name="direct_grant_ready">已就緒 · 無需背景執行 Shizuku</string>
+    <string name="direct_grant_ready_restricted_warning">已就緒 · 受限設定未放行，系統巡檢可能會收回權限</string>
     <string name="direct_grant_missing">未授權 · 授權一次即可自動檢測連線與任務鎖定</string>
     <string name="direct_evidence">讀取來源：應用程式自身診斷權限</string>
     <string name="shizuku_connecting">連線中…</string>
@@ -107,6 +108,7 @@
     <string name="shizuku_grant_consent">允許 Vigil 讀取系統診斷與應用程式使用情況。Vigil 會使用這些權限檢查 FCM，並在需要時讀取最近任務鎖定狀態；在 Android 13+ 還會嘗試為 Vigil 放行受限設定，防止系統自動收回使用情況權限。\n\n驗證完成後，你可以停止 Shizuku 並關閉偵錯。</string>
     <string name="shizuku_grant_confirm">授予診斷權限</string>
     <string name="shizuku_grant_success">權限已驗證，可以停止 Shizuku 並關閉偵錯。</string>
+    <string name="shizuku_grant_success_restricted_warning">權限已驗證，但受限設定未能自動放行。若後續失效，請在系統應用程式資訊中允許受限設定。</string>
     <string name="shizuku_grant_failed">授權未完成，請檢查 Shizuku 後再試。</string>
     <string name="tile_shizuku_not_running">Shizuku 未執行 · 點選診斷</string>
     <string name="search_apps_hint">搜尋名稱或套件名稱</string>
