@@ -29,7 +29,6 @@ public class MaterialUiScreenshotTest {
         String oldTheme = ThemeHelper.getMode(context);
         float oldFont = Settings.System.getFloat(context.getContentResolver(), Settings.System.FONT_SCALE, 1f);
         try {
-            DiagnosticPreferences.enhanced(context, false);
             DiagnosticPreferences.selected(context, java.util.Collections.emptySet());
             capture(instrumentation, context, "01-light", ThemeHelper.MODE_LIGHT);
             capture(instrumentation, context, "02-dark", ThemeHelper.MODE_DARK);
@@ -184,10 +183,10 @@ public class MaterialUiScreenshotTest {
         screenshot.recycle();
         // AGP uninstalls the target APK after instrumentation, deleting its private
         // external directory. Export each capture before that teardown occurs.
-        shell(instrumentation, "mkdir -p /sdcard/Download/FCMGuard");
+        shell(instrumentation, "mkdir -p /sdcard/Download/Vigil");
         shell(instrumentation, "cp " + file.getAbsolutePath()
-                + " /sdcard/Download/FCMGuard/" + name + ".png");
-        String result = shell(instrumentation, "ls /sdcard/Download/FCMGuard/" + name + ".png");
+                + " /sdcard/Download/Vigil/" + name + ".png");
+        String result = shell(instrumentation, "ls /sdcard/Download/Vigil/" + name + ".png");
         assertTrue("Cannot export screenshot: " + result, result.contains(name + ".png"));
     }
 

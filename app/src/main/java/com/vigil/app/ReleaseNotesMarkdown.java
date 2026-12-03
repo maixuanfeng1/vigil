@@ -19,7 +19,6 @@ import android.text.style.StrikethroughSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.view.View;
-import androidx.core.content.ContextCompat;
 import com.google.android.material.color.MaterialColors;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -362,21 +361,21 @@ final class ReleaseNotesMarkdown {
         float density = context.getResources().getDisplayMetrics().density;
         int colorOnSurface = MaterialColors.getColor(
                 context, com.google.android.material.R.attr.colorOnSurface,
-                ContextCompat.getColor(context, R.color.md_on_surface));
+                context.getColor(R.color.md_on_surface));
         int colorOnSurfaceVariant = MaterialColors.getColor(
                 context, com.google.android.material.R.attr.colorOnSurfaceVariant,
-                ContextCompat.getColor(context, R.color.md_on_surface_variant));
+                context.getColor(R.color.md_on_surface_variant));
         int colorPrimary = MaterialColors.getColor(
                 context, androidx.appcompat.R.attr.colorPrimary,
-                ContextCompat.getColor(context, R.color.md_primary));
+                context.getColor(R.color.md_primary));
         // Material 3 dialogs use colorSurfaceContainerHigh as their background; use
         // colorSurfaceContainerLow so inline code and fenced blocks maintain clear contrast.
         int colorCodeBg = MaterialColors.getColor(
                 context, com.google.android.material.R.attr.colorSurfaceContainerLow,
-                ContextCompat.getColor(context, R.color.md_surface_container_low));
+                context.getColor(R.color.md_surface_container_low));
         int colorOutlineVariant = MaterialColors.getColor(
                 context, com.google.android.material.R.attr.colorOutlineVariant,
-                ContextCompat.getColor(context, R.color.md_outline_variant));
+                context.getColor(R.color.md_outline_variant));
 
         RenderPalette palette = new RenderPalette(
                 density, colorOnSurface, colorOnSurfaceVariant, colorPrimary,
@@ -949,7 +948,7 @@ final class ReleaseNotesMarkdown {
         }
     }
 
-    /** API 24-safe nested bullet span with crisp filled/hollow dots and hanging indent. */
+    /** Nested bullet span with crisp filled/hollow dots and hanging indent. */
     private static final class BulletLeadingMarginSpan implements LeadingMarginSpan {
         private final int depth;
         private final int indentStepPx;
@@ -1000,7 +999,7 @@ final class ReleaseNotesMarkdown {
         }
     }
 
-    /** API 24-safe left accent bar for Markdown blockquotes. */
+    /** Left accent bar for Markdown blockquotes. */
     private static final class QuoteLeadingMarginSpan implements LeadingMarginSpan {
         private final int stripeWidthPx;
         private final int gapPx;
@@ -1032,7 +1031,7 @@ final class ReleaseNotesMarkdown {
         }
     }
 
-    /** API 24-safe tinted line background for fenced code blocks. */
+    /** Tinted line background for fenced code blocks. */
     private static final class CodeBlockBackgroundSpan implements LineBackgroundSpan {
         private final int bgColor;
         private final int radiusPx;
@@ -1057,7 +1056,7 @@ final class ReleaseNotesMarkdown {
         }
     }
 
-    /** API 24-safe horizontal divider line for Markdown thematic breaks. */
+    /** Horizontal divider line for Markdown thematic breaks. */
     private static final class DividerLineSpan implements LineBackgroundSpan {
         private final int color;
         private final int heightPx;

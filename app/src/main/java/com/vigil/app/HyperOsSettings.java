@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Process;
 import android.provider.Settings;
@@ -38,7 +39,7 @@ public final class HyperOsSettings {
 
     public static boolean openNotificationSettings(Context context, String packageName) {
         requirePackage(packageName);
-        return android.os.Build.VERSION.SDK_INT >= 26 && launch(context, new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        return launch(context, new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) || openApplicationSettings(context, packageName);
     }
 
@@ -51,8 +52,10 @@ public final class HyperOsSettings {
         return launch(context, intent) || openApplicationSettings(context, packageName);
     }
     private static int packageUid(Context context, String packageName) {
-        try { return context.getPackageManager().getApplicationInfo(packageName, 0).uid; }
-        catch (android.content.pm.PackageManager.NameNotFoundException e) { return -1; }
+        try {
+            return context.getPackageManager().getApplicationInfo(
+                    packageName, PackageManager.ApplicationInfoFlags.of(0)).uid;
+        } catch (PackageManager.NameNotFoundException e) { return -1; }
     }
 
     /** Standard Android fallback retains the exact selected package. */

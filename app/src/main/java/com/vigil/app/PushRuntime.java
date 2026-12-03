@@ -163,8 +163,10 @@ final class PushRuntime {
         changed(); return true;
     }
     private static boolean isGmsEnabled(Context context) {
-        try { return context.getPackageManager().getApplicationInfo("com.google.android.gms", 0).enabled; }
-        catch (Exception e) { return false; }
+        try {
+            return context.getPackageManager().getApplicationInfo(
+                    "com.google.android.gms", android.content.pm.PackageManager.ApplicationInfoFlags.of(0)).enabled;
+        } catch (Exception e) { return false; }
     }
     static synchronized boolean busy() { return busy; }
     static synchronized boolean hasPendingNetworkProbeForTest() { return pendingNetworkProbe; }

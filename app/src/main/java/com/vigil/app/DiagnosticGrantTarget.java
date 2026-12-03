@@ -30,8 +30,7 @@ final class DiagnosticGrantTarget {
         return new String[]{"/system/bin/pm", "grant", "--user", user, BuildConfig.APPLICATION_ID, permission};
     }
 
-    static String[] restrictedSettingsCommand(String user, int sdkInt) {
-        if (sdkInt < 33) return null;
+    static String[] restrictedSettingsCommand(String user) {
         return new String[]{"/system/bin/cmd", "appops", "set", "--user", user,
                 BuildConfig.APPLICATION_ID, RESTRICTED_SETTINGS_OP, "allow"};
     }
@@ -41,16 +40,13 @@ final class DiagnosticGrantTarget {
                 BuildConfig.APPLICATION_ID, USAGE_STATS_OP, "allow"};
     }
 
-    static String adbGrantCommands(int userId, int sdkInt) {
+    static String adbGrantCommands(int userId) {
         if (userId < 0) throw new IllegalArgumentException("Invalid user");
         String user = Integer.toString(userId);
         StringBuilder commands = new StringBuilder();
         appendAdbShellCommand(commands, grantPermissionCommand(user, DirectGmsAccess.DUMP)).append('\n');
         appendAdbShellCommand(commands, grantPermissionCommand(user, DirectGmsAccess.USAGE)).append('\n');
-        String[] restricted = restrictedSettingsCommand(user, sdkInt);
-        if (restricted != null) {
-            appendAdbShellCommand(commands, restricted).append('\n');
-        }
+        appendAdbShellCommand(commands, restrictedSettingsCommand(user)).append('\n');
         appendAdbShellCommand(commands, usageStatsCommand(user));
         return commands.toString();
     }
@@ -67,8 +63,8 @@ final class DiagnosticGrantTarget {
         return out;
     }
 
-    static boolean isRestrictedSettingsModeDenied(int sdkInt, int mode) {
-        return sdkInt >= 33 && (mode == APP_OP_MODE_IGNORED || mode == APP_OP_MODE_ERRORED);
+    static boolean isRestrictedSettingsModeDenied(int mode) {
+        return mode == APP_OP_MODE_IGNORED || mode == APP_OP_MODE_ERRORED;
     }
 
     static String shizukuDownloadUrl(Locale locale) {

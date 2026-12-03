@@ -1,4 +1,4 @@
-FCM Guard contains code from:
+Vigil contains code from:
 
 FCMGuard-HyperOS (MIT): Copyright (c) 2026 Yijie Gao.
 See FCMGuard-MIT.txt and https://github.com/ReedGAOOO/FCMGuard-HyperOS

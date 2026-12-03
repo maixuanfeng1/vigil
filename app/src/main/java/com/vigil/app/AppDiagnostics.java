@@ -4,7 +4,6 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.PowerManager;
 import java.util.Set;
 
@@ -25,13 +24,14 @@ final class AppDiagnostics {
         int uid = -1;
         PackageManager pm = c.getPackageManager();
         try {
-            ApplicationInfo info = pm.getApplicationInfo(app.packageName, 0);
+            ApplicationInfo info = pm.getApplicationInfo(
+                    app.packageName, PackageManager.ApplicationInfoFlags.of(0));
             uid = info.uid;
             stop = (info.flags & ApplicationInfo.FLAG_STOPPED) != 0;
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) { }
         autostart = uid < 0 ? AutostartStatusReader.Status.UNKNOWN : AutostartStatusReader.check(c, app.packageName, uid);
         try {
-            if (Build.VERSION.SDK_INT >= 33) permission = pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS,
+            permission = pm.checkPermission(Manifest.permission.POST_NOTIFICATIONS,
                     app.packageName) == PackageManager.PERMISSION_GRANTED;
         } catch (RuntimeException ignored) { }
         try {

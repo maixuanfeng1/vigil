@@ -1,42 +1,26 @@
 package com.vigil.app;
 
-import java.util.Locale;
-
-/** Authorization and the outcome of a privileged query are independent facts. */
+/** App-owned diagnostic grant state and the outcome of a GMS service query are independent facts. */
 final class EnhancedStatus {
-    enum Source { SHIZUKU, DIRECT }
-    enum Access { DISABLED, NOT_RUNNING, NOT_AUTHORIZED, CONNECTING, READY }
+    enum Access { NOT_GRANTED, READY }
     enum Result {
         NOT_CHECKED, CHECKING, SYSTEM_RESTRICTED,
         COMMAND_UNSUPPORTED, FORMAT_UNSUPPORTED,
-        TIMEOUT, READ_FAILED, NO_DATA, CONNECTED, DISCONNECTED, SERVICE_UNAVAILABLE, STALE;
-
-        static Result fromWire(String value) {
-            if (value == null || "unavailable".equals(value)) return NO_DATA;
-            try {
-                Result result = valueOf(value.toUpperCase(Locale.ROOT));
-                return result == CHECKING || result == NOT_CHECKED || result == STALE ? NO_DATA : result;
-            }
-            catch (IllegalArgumentException e) { return NO_DATA; }
-        }
+        TIMEOUT, READ_FAILED, NO_DATA, CONNECTED, DISCONNECTED, SERVICE_UNAVAILABLE, STALE
     }
     static final class Snapshot {
         final Access access;
         final Result result;
-        final int bits;
         final long checkedAt;
         final long measuredElapsed;
-        final Source source;
-        Snapshot(Access access, Result result, int bits, long checkedAt) {
-            this(access, result, bits, checkedAt, 0);
+        Snapshot(Access access, Result result, long checkedAt) {
+            this(access, result, checkedAt, 0);
         }
-        Snapshot(Access access, Result result, int bits, long checkedAt, long measuredElapsed) {
-            this(access, result, bits, checkedAt, measuredElapsed, Source.SHIZUKU);
-        }
-        Snapshot(Access access, Result result, int bits, long checkedAt, long measuredElapsed, Source source) {
-            this.access = access; this.result = result; this.bits = bits; this.checkedAt = checkedAt;
+        Snapshot(Access access, Result result, long checkedAt, long measuredElapsed) {
+            this.access = access;
+            this.result = result;
+            this.checkedAt = checkedAt;
             this.measuredElapsed = measuredElapsed;
-            this.source = source;
         }
         Result currentResult(long nowElapsed) {
             if (access != Access.READY) return Result.NOT_CHECKED;
@@ -48,41 +32,35 @@ final class EnhancedStatus {
     }
     static final class Ticket {
         final long generation;
-        final Object session;
-        Ticket(long generation, Object session) { this.generation = generation; this.session = session; }
+        Ticket(long generation) { this.generation = generation; }
     }
     private long generation;
-    private Object session;
-    private Snapshot snapshot = new Snapshot(Access.DISABLED, Result.NOT_CHECKED, 0, 0);
+    private Snapshot snapshot = new Snapshot(Access.NOT_GRANTED, Result.NOT_CHECKED, 0);
 
-    synchronized Snapshot access(Access access, Object token) {
-        return access(access, token, Source.SHIZUKU);
-    }
-    synchronized Snapshot access(Access access, Object token, Source source) {
-        if (access == Access.READY && token == null) access = Access.CONNECTING;
-        Object next = access == Access.READY ? token : null;
-        if (access != snapshot.access || next != session || source != snapshot.source) {
-            generation++; session = next;
-            snapshot = new Snapshot(access, Result.NOT_CHECKED, 0, 0, 0, source);
+    synchronized Snapshot access(Access access) {
+        Access normalized = access == null ? Access.NOT_GRANTED : access;
+        if (normalized != snapshot.access) {
+            generation++;
+            snapshot = new Snapshot(normalized, Result.NOT_CHECKED, 0, 0);
         }
         return snapshot;
     }
     synchronized void invalidate() {
         generation++;
-        snapshot = new Snapshot(snapshot.access, Result.NOT_CHECKED, 0, 0, 0, snapshot.source);
+        snapshot = new Snapshot(snapshot.access, Result.NOT_CHECKED, 0, 0);
     }
     synchronized Ticket begin() {
-        if (snapshot.access != Access.READY || session == null) return null;
+        if (snapshot.access != Access.READY) return null;
         generation++;
         // Keep a still-fresh verdict visible during a refresh; its monotonic expiry remains unchanged.
         boolean verdict = snapshot.result == Result.CONNECTED || snapshot.result == Result.DISCONNECTED;
         snapshot = new Snapshot(Access.READY, verdict ? snapshot.result : Result.CHECKING,
-                snapshot.bits, verdict ? snapshot.checkedAt : 0, verdict ? snapshot.measuredElapsed : 0, snapshot.source);
-        return new Ticket(generation, session);
+                verdict ? snapshot.checkedAt : 0, verdict ? snapshot.measuredElapsed : 0);
+        return new Ticket(generation);
     }
-    synchronized boolean finish(Ticket ticket, Result result, int bits, long time, long elapsed) {
-        if (ticket == null || ticket.generation != generation || ticket.session != session || snapshot.access != Access.READY) return false;
-        snapshot = new Snapshot(Access.READY, result, bits == 64 || bits == 32 ? bits : 0, time, elapsed, snapshot.source);
+    synchronized boolean finish(Ticket ticket, Result result, long time, long elapsed) {
+        if (ticket == null || result == null || ticket.generation != generation || snapshot.access != Access.READY) return false;
+        snapshot = new Snapshot(Access.READY, result, time, elapsed);
         return true;
     }
 }

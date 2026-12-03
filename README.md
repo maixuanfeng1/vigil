@@ -4,7 +4,7 @@
   <p><strong>Read-only push and background diagnostics for HyperOS — see why notifications are delayed and jump straight to system settings.</strong></p>
   <p>
     <a href="https://github.com/maixuanfeng1/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/maixuanfeng1/vigil?style=flat-square&label=Release" alt="Latest Release" /></a>
-    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square" alt="Android 7.0+" />
+    <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/maixuanfeng1/vigil?style=flat-square" alt="MIT License" /></a>
   </p>
   <p>
@@ -23,7 +23,7 @@
 - **Jump straight to the exact system page** — deep-links directly to each watched app’s notification, battery, app info, and HyperOS lock-task settings instead of hunting through menus.
 - **Stay read-only and zero-background** — no root, no foreground service, no persistent notification, and no background timers; after optional one-time diagnostic setup, you can stop Shizuku and turn off wireless debugging and Developer options completely.
 
-Basic app checks and settings shortcuts work out of the box. Automatic FCM status requires [one-time diagnostic access](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
+Basic app checks and settings shortcuts work out of the box on Android 13 (API 33) and newer. Automatic FCM status requires [one-time diagnostic access](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
 
 | Check | What Vigil reads | Shortcuts and details |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ For every watched app, Vigil also checks **Android notification permission (`POS
 
 To enable automatic GMS connection status — and read-only fallback inspection of `locked_apps` when direct settings access is restricted — you can grant Vigil its own diagnostic permissions once:
 
-1. **On-device one-time grant via Shizuku (no computer required)**: Start Shizuku via wireless debugging, open **Vigil → Settings → Diagnostic access**, and tap **Grant via Shizuku**. Vigil requests Shizuku permission if needed, binds its temporary helper, and opens the permission confirmation dialog automatically. The helper verifies the actual Binder caller UID and package name before granting only `DUMP`, `PACKAGE_USAGE_STATS`, and `GET_USAGE_STATS` (and, on Android 13+, attempting to allow `ACCESS_RESTRICTED_SETTINGS` for Vigil itself so OEM permission sync does not revoke usage access), then verifies access and retires the helper.
+1. **On-device one-time grant via Shizuku (no computer required)**: Start Shizuku via wireless debugging, open **Vigil → Settings → Diagnostic access**, and tap **Grant via Shizuku**. Vigil requests Shizuku permission if needed, binds its temporary helper, and opens the permission confirmation dialog automatically. The helper verifies the actual Binder caller UID and package name before granting only `DUMP`, `PACKAGE_USAGE_STATS`, and `GET_USAGE_STATS` (and attempting to allow `ACCESS_RESTRICTED_SETTINGS` for Vigil itself so OEM permission sync does not revoke usage access), then verifies access and retires the helper.
 2. **Manual one-time grant via ADB (no Shizuku required)**: Open **Vigil → Settings → Diagnostic access → Grant via ADB** to view, copy, or share the exact commands for your current user profile. Full grant and revoke commands are also documented in [One-Time Diagnostic Grants](docs/DIRECT_DIAGNOSTIC_ACCESS.md) (`0` is the primary user; use `adb shell pm list users` to find secondary or work profile user IDs).
 
 Once verified, Vigil executes its fixed read-only queries under **its own UID**, allowing you to **stop Shizuku and turn off USB debugging, wireless debugging, and Developer options completely**. See [grant/revoke instructions and validation scope](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
@@ -81,7 +81,7 @@ Once verified, Vigil executes its fixed read-only queries under **its own UID**,
 
 ## Build, Verification & License
 
-- **Toolchain**: AGP 9.5.1, SHA-256-verified Gradle 9.9.1, JDK 21 / Java 17 source level, `compileSdk 37.2`, `targetSdk 37`, `minSdk 24`.
+- **Toolchain**: AGP 9.5.1, SHA-256-verified Gradle 9.9.1, JDK 21 / Java 17 source level, `compileSdk 37.2`, `targetSdk 37`, `minSdk 33`.
 - **UI & Packaging**: Package ID `com.vigil.app`. Official Material Components 1.14.0 (Material 3 Views), system-following locale, R8 code/resource shrinking, ABI-neutral pure DEX (64-bit compatible without dummy native libraries). Releases publish a single signed `Vigil.apk` with SHA-256 checksums in release notes.
 - **Documentation**:
   - [Building, Signing & Android 17 CI Validation](docs/BUILDING.md)

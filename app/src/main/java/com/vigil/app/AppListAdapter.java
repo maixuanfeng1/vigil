@@ -4,7 +4,6 @@ import android.content.res.ColorStateList;
 import android.view.*;
 import android.widget.ImageView;
 import android.widget.TextView;
-import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.color.MaterialColors;
@@ -74,14 +73,14 @@ final class AppListAdapter extends RecyclerView.Adapter<AppListAdapter.Holder> {
         if (attention) {
             holder.badge.setVisibility(View.VISIBLE);
             holder.badge.setText(R.string.badge_needs_attention);
-            ViewCompat.setBackgroundTintList(holder.badge, ColorStateList.valueOf(
+            holder.badge.setBackgroundTintList(ColorStateList.valueOf(
                     MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorErrorContainer)));
             holder.badge.setTextColor(
                     MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnErrorContainer));
         } else if (watched) {
             holder.badge.setVisibility(View.VISIBLE);
             holder.badge.setText(R.string.badge_watched);
-            ViewCompat.setBackgroundTintList(holder.badge, ColorStateList.valueOf(
+            holder.badge.setBackgroundTintList(ColorStateList.valueOf(
                     MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorSecondaryContainer)));
             holder.badge.setTextColor(
                     MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSecondaryContainer));

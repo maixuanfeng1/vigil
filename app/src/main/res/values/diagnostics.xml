@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- New diagnostic copy is localized in Chinese; other system locales use English. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+<resources>
     <string name="connection_unknown">FCM connection: unknown</string>
     <string name="connection_access_hint">Grant diagnostic access in Settings for automatic checks.</string>
     <string name="check_now">Check now</string>
@@ -15,7 +14,6 @@
     <string name="last_check">Last check: %1$s</string>
     <string name="gms_present">Google Play services: enabled</string>
     <string name="gms_missing">Google Play services: unavailable or disabled</string>
-    <string name="helper_evidence">Read source: Shizuku · %1$s</string>
     <string name="request_time">Last heartbeat attempt: %1$s</string>
     <string name="watch_title">Watched apps</string>
     <string name="view_watched_apps">View apps</string>
@@ -63,17 +61,15 @@
     <string name="page_missing">Could not open this page</string>
     <string name="busy_message">Check in progress</string>
     <string name="request_started">Sending heartbeat and checking network…</string>
-    <string name="appearance_title_v3">Appearance</string>
-    <string name="tile_setup_message">Edit Quick Settings and add Vigil.\nTap Vigil to try a heartbeat and open FCM diagnostics.</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="add_quick_settings_tile">Add tile</string>
     <string name="tile_added_to_quick_settings">Tile added to Quick Settings</string>
     <string name="tile_add_failed">Tile wasn’t added. Edit Quick Settings to add Vigil.</string>
     <string name="tile_add_in_progress">Waiting for system confirmation…</string>
     <string name="diagnostic_observer_unavailable">Auto-refresh is limited. Tap Check now.</string>
-    <string name="enhanced_ready">Helper connected</string>
-    <string name="enhanced_connecting">Authorized · helper pending</string>
-    <string name="enhanced_not_running">Service not running</string>
-    <string name="enhanced_needs_grant">Authorization required</string>
-    <string name="enhanced_disabled">Backup checks off</string>
     <string name="enhanced_checking">Reading FCM state…</string>
     <string name="enhanced_not_checked">Waiting for a check</string>
     <string name="enhanced_restricted">System blocked the FCM read</string>
@@ -92,7 +88,7 @@
     <string name="tile_unknown">FCM · Unknown</string>
     <string name="tile_recent_check">Just checked</string>
     <string name="tile_unknown_note">Tap for diagnostics</string>
-    <string name="tile_requires_shizuku">Diagnostic access needed</string>
+    <string name="tile_requires_access">Diagnostic access needed</string>
     <string name="tile_stale">Status expired · tap for diagnostics</string>
     <string name="scan_failed">Could not refresh app checks</string>
     <string name="shortcut_fcm_diagnostics">FCM diagnostics</string>
@@ -116,12 +112,11 @@
     <string name="shizuku_grant_done">App diagnostic access is ready</string>
     <string name="shizuku_grant_working">Granting access…</string>
     <string name="shizuku_grant_connect_first">Connecting Shizuku for confirmation…</string>
-    <string name="shizuku_grant_consent">Allow Vigil to read system diagnostics and app usage. Vigil uses this access to check FCM and, when needed, Recents lock status. On Android 13+, it also tries to allow restricted settings for Vigil so the system does not revoke usage access.\n\nAfter verification, you can stop Shizuku and turn off debugging.</string>
+    <string name="shizuku_grant_consent">Allow Vigil to read system diagnostics and app usage. Vigil uses this access to check FCM and, when needed, Recents lock status. It also tries to allow restricted settings for Vigil so the system does not revoke usage access.\n\nAfter verification, you can stop Shizuku and turn off debugging.</string>
     <string name="shizuku_grant_confirm">Grant diagnostic access</string>
     <string name="shizuku_grant_success">Access verified. You can stop Shizuku and turn off debugging.</string>
     <string name="shizuku_grant_success_restricted_warning">Access verified, but restricted settings stayed blocked. If access stops later, allow restricted settings in App info.</string>
     <string name="shizuku_grant_failed">Access is incomplete. Check Shizuku and retry.</string>
-    <string name="tile_shizuku_not_running">Shizuku not running · tap for diagnostics</string>
     <string name="search_apps_hint">Search name or package</string>
     <string name="clear_search">Clear search</string>
     <string name="filter_all">All (%1$d)</string>

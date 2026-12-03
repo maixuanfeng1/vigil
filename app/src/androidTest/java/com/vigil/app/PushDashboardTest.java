@@ -24,20 +24,25 @@ public class PushDashboardTest {
  MainActivity activity;
  @Before public void setup() {
   DiagnosticPreferences.prefs(c).edit().clear().commit();
-  in.runOnMainSync(() -> PushRuntime.setMonitoringEnabledForTest(c, false));
+  in.runOnMainSync(() -> {
+   ShizukuBridge.endGrantSession();
+   PushRuntime.setMonitoringEnabledForTest(c, false);
+  });
   activity = (MainActivity)in.startActivitySync(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
   awaitApps(activity);
  }
  @After public void close() {
   in.runOnMainSync(() -> {
    activity.finish();
+   ShizukuBridge.endGrantSession();
    PushRuntime.resetMonitoringForTest(c);
   });
   DiagnosticPreferences.prefs(c).edit().clear().commit();
  }
  @Test public void appStartsWithoutAuthorizationAndNoForegroundServicePermission() throws Exception {
-  assertFalse(DiagnosticPreferences.enhanced(c));
-  PackageInfo info = c.getPackageManager().getPackageInfo(c.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS);
+  assertFalse(ShizukuBridge.isGrantSessionActive());
+  PackageInfo info = c.getPackageManager().getPackageInfo(
+      c.getPackageName(), android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_PERMISSIONS));
   for (String permission : info.requestedPermissions) assertFalse(permission.startsWith("android.permission.FOREGROUND_SERVICE"));
   in.runOnMainSync(() -> {
    assertEquals(R.id.nav_connection, activity.currentTab());
@@ -111,19 +116,20 @@ public class PushDashboardTest {
   } while (android.os.SystemClock.elapsedRealtime() < deadline);
   assertEquals(expected, actual.get());
  }
- @Test public void completedAndInterruptedSetupRetireLegacyModeWithoutLosingPreferences() {
-  Set<String> chosen=new HashSet<>(Arrays.asList("com.example.chat"));
-  DiagnosticPreferences.selected(c,chosen);
-  DiagnosticPreferences.enhanced(c,true);
-  DiagnosticPreferences.retireUnneededShizuku(c);
-  assertFalse(DiagnosticPreferences.enhanced(c));
-  assertEquals(chosen,DiagnosticPreferences.selected(c));
-  DiagnosticPreferences.enhanced(c,true);
-  DiagnosticPreferences.prefs(c).edit().putBoolean("shizuku_temporary_setup",true).commit();
-  DiagnosticPreferences.retireUnneededShizuku(c);
-  assertFalse(DiagnosticPreferences.enhanced(c));
-  assertFalse(DiagnosticPreferences.prefs(c).contains("shizuku_temporary_setup"));
-  assertEquals(chosen,DiagnosticPreferences.selected(c));
+ @Test public void completedAndInterruptedGrantSessionStayInMemoryWithoutTouchingPreferences() {
+  Set<String> chosen = new HashSet<>(Arrays.asList("com.example.chat"));
+  DiagnosticPreferences.selected(c, chosen);
+  try {
+   ShizukuBridge.beginGrantSession();
+   assertTrue(ShizukuBridge.isGrantSessionActive());
+   assertFalse(DiagnosticPreferences.prefs(c).contains("enhanced"));
+   assertFalse(DiagnosticPreferences.prefs(c).contains("shizuku_temporary_setup"));
+   ShizukuBridge.endGrantSession();
+   assertFalse(ShizukuBridge.isGrantSessionActive());
+   assertEquals(chosen, DiagnosticPreferences.selected(c));
+  } finally {
+   ShizukuBridge.endGrantSession();
+  }
  }
  @Test public void reachableNetworkNeverClaimsDiagnosticsConnected() {
   PushRuntime.network = NetworkProbe.State.REACHABLE;
@@ -144,7 +150,7 @@ public class PushDashboardTest {
  }
  @Test public void adbGrantDialogDisplaysAndCopiesCurrentUserCommands() {
   String expected = DiagnosticGrantTarget.adbGrantCommands(
-      DiagnosticGrantTarget.userForUid(android.os.Process.myUid()), android.os.Build.VERSION.SDK_INT);
+      DiagnosticGrantTarget.userForUid(android.os.Process.myUid()));
   String sentinel = "vigil-adb-sentinel-" + android.os.SystemClock.elapsedRealtime();
   in.runOnMainSync(() -> activity.selectTab(R.id.nav_settings));
   awaitViewShown(activity, R.id.adbGrantBtn);
@@ -218,7 +224,7 @@ public class PushDashboardTest {
     assertEquals(c.getString(R.string.direct_grant_missing_no_shizuku),
         ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
     activity.ui(R.id.shizukuGrantBtn).performClick();
-    assertFalse(DiagnosticPreferences.enhanced(c));
+    assertFalse(ShizukuBridge.isGrantSessionActive());
     assertNotNull(activity.activeShizukuMissingDialog);
     assertTrue(activity.activeShizukuMissingDialog.isShowing());
     TextView messageView = activity.activeShizukuMissingDialog.findViewById(android.R.id.message);
@@ -283,7 +289,7 @@ public class PushDashboardTest {
      throw new AssertionError(e);
     }
     activity.renderEnhanced(new EnhancedStatus.Snapshot(
-        EnhancedStatus.Access.DISABLED, EnhancedStatus.Result.NOT_CHECKED, 0, 0));
+        EnhancedStatus.Access.NOT_GRANTED, EnhancedStatus.Result.NOT_CHECKED, 0));
     assertEquals(c.getString(R.string.direct_grant_missing),
         ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
    });
@@ -298,32 +304,6 @@ public class PushDashboardTest {
     } catch (IllegalAccessException ignored) { }
    });
    in.waitForIdleSync();
-  }
- }
- @Test public void upgradeRemovesManualRecordsButPreservesUserPreferences() {
-  Set<String> chosen=new HashSet<>(Arrays.asList("com.example.chat"));
-  DiagnosticPreferences.selected(c,chosen);
-  DiagnosticPreferences.enhanced(c,true);
-  android.content.SharedPreferences.Editor old=DiagnosticPreferences.prefs(c).edit()
-   .putBoolean("observe",false)
-   .putString("report","connected").putLong("report_time",123).putBoolean("awaiting_report",true)
-   .putLong("request_time",456).putLong("request_elapsed",789);
-  for(String item:new String[]{"notifications","battery","lock","delivery"}) {
-   old.putLong("com.example.chat:"+item,123).putLong("com.example.chat:"+item+":version",321);
-  }
-  old.commit();
-  DiagnosticPreferences.removeLegacyManualRecords(c);
-  DiagnosticPreferences.removeLegacyManualRecords(c);
-  DiagnosticPreferences.retireLegacyObserve(c);
-  DiagnosticPreferences.retireLegacyObserve(c);
-  assertEquals(chosen,DiagnosticPreferences.selected(c));
-  assertTrue(DiagnosticPreferences.enhanced(c));
-  assertFalse(DiagnosticPreferences.prefs(c).contains("observe"));
-  assertEquals(456,DiagnosticPreferences.prefs(c).getLong("request_time",0));
-  assertEquals(789,DiagnosticPreferences.prefs(c).getLong("request_elapsed",0));
-  for(String key:DiagnosticPreferences.prefs(c).getAll().keySet()) {
-   assertFalse(key.startsWith("com.example.chat:"));
-   assertNotEquals("report",key);assertNotEquals("report_time",key);assertNotEquals("awaiting_report",key);
   }
  }
  @Test public void returningFromDiagnosticsIgnoresOldPendingRecordAndShowsNoDialog() {
@@ -341,7 +321,7 @@ public class PushDashboardTest {
   DiagnosticPreferences.selected(c, new HashSet<>(Arrays.asList("com.example.chat")));
   Set<String> copy = DiagnosticPreferences.selected(c); copy.add("com.example.other");
   assertEquals(Collections.singleton("com.example.chat"), DiagnosticPreferences.selected(c));
-  assertFalse(DiagnosticPreferences.enhanced(c));
+  assertFalse(ShizukuBridge.isGrantSessionActive());
  }
  @Test public void repeatedHeartbeatRequestsAreRateLimited() {
   assertTrue(DiagnosticPreferences.requestAllowed(c)); assertFalse(DiagnosticPreferences.requestAllowed(c));
@@ -404,12 +384,73 @@ public class PushDashboardTest {
    PushRuntime.remove(tileListener);
   }
  }
- @Test public void lateHelperCallbackCannotAttachAfterEnhancedChecksAreDisabled() throws Exception {
-  Field connection=ShizukuBridge.class.getDeclaredField("CONNECTION");connection.setAccessible(true);
-  ServiceConnection callback=(ServiceConnection)connection.get(null);
-  in.runOnMainSync(() -> callback.onServiceConnected(new ComponentName(c,SettingsUserService.class),new android.os.Binder()));
-  in.waitForIdleSync();
-  assertNull(ShizukuBridge.sessionBinder());
+ @Test public void lateHelperCallbackCannotAttachAfterEnhancedChecksAreDisabled() {
+  try {
+   in.runOnMainSync(() -> {
+    ShizukuBridge.deliverServiceConnectedForTest(0L, new android.os.Binder());
+    assertFalse(ShizukuBridge.isGrantSessionActive());
+    assertFalse(ShizukuBridge.isReady());
+
+    long sessionA = ShizukuBridge.beginGrantSession();
+    long sessionB = ShizukuBridge.beginGrantSession();
+    assertNotEquals(sessionA, sessionB);
+    assertFalse(ShizukuBridge.isGrantSessionActive(sessionA));
+    assertTrue(ShizukuBridge.isGrantSessionActive(sessionB));
+
+    // Late callback or teardown from session A must never hijack or close session B.
+    ShizukuBridge.deliverServiceConnectedForTest(sessionA, new android.os.Binder());
+    ShizukuBridge.endGrantSession(sessionA);
+    assertTrue(ShizukuBridge.isGrantSessionActive(sessionB));
+    assertFalse(ShizukuBridge.isReady(sessionB));
+
+    ShizukuBridge.endGrantSession(sessionB);
+    assertFalse(ShizukuBridge.isGrantSessionActive());
+   });
+  } finally {
+   in.runOnMainSync(ShizukuBridge::endGrantSession);
+  }
+ }
+ @Test public void stoppingActivityReleasesUnconfirmedShizukuSessionAndRepeatedSavedStateUnparcelsCleanly() throws Exception {
+  Field ownedSession = MainActivity.class.getDeclaredField("ownedGrantSessionId");
+  ownedSession.setAccessible(true);
+  try {
+   in.runOnMainSync(() -> {
+    long sid = ShizukuBridge.beginGrantSession();
+    try {
+     ownedSession.setLong(activity, sid);
+    } catch (IllegalAccessException e) { throw new AssertionError(e); }
+    assertTrue(ShizukuBridge.isGrantSessionActive(sid));
+    in.callActivityOnPause(activity);
+    in.callActivityOnStop(activity);
+    assertFalse("Leaving the activity must release an unconfirmed grant session",
+        ShizukuBridge.isGrantSessionActive());
+    in.callActivityOnStart(activity);
+    in.callActivityOnResume(activity);
+
+    // Regression check for Android 13 CREATOR cache: two consecutive Parcel round-trips via BundleCompat.
+    androidx.recyclerview.widget.RecyclerView recycler = activity.ui(R.id.scroll);
+    android.os.Parcelable saved = recycler.getLayoutManager().onSaveInstanceState();
+    assertNotNull(saved);
+    for (int round = 0; round < 2; round++) {
+     android.os.Bundle src = new android.os.Bundle();
+     src.putParcelable("list_state", saved);
+     android.os.Parcel parcel = android.os.Parcel.obtain();
+     try {
+      src.writeToParcel(parcel, 0);
+      parcel.setDataPosition(0);
+      android.os.Bundle copy = parcel.readBundle(MainActivity.class.getClassLoader());
+      assertNotNull(copy);
+      android.os.Parcelable restored = androidx.core.os.BundleCompat.getParcelable(
+          copy, "list_state", android.os.Parcelable.class);
+      assertNotNull(restored);
+     } finally {
+      parcel.recycle();
+     }
+    }
+   });
+  } finally {
+   in.runOnMainSync(ShizukuBridge::endGrantSession);
+  }
  }
  @Test public void recoveryLaunchIsConsumedImmediatelyWithoutWaitingForAnObserver() {
   in.runOnMainSync(() -> {
@@ -595,94 +636,100 @@ public class PushDashboardTest {
  @Test public void authorizedButSystemRestrictedNeverReportsMissingGrant() throws Exception {
   in.runOnMainSync(() -> {
    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,
-       EnhancedStatus.Result.SYSTEM_RESTRICTED, 64, 1234567890000L));
+       EnhancedStatus.Result.SYSTEM_RESTRICTED, 1234567890000L));
    String top = ((TextView)activity.ui(R.id.evidenceText)).getText().toString();
+   TextView source = activity.ui(R.id.connectionSource);
    assertEquals(c.getString(R.string.connection_unknown), ((TextView)activity.ui(R.id.statusHeadline)).getText().toString());
-   assertTrue(top.contains(c.getString(R.string.enhanced_ready)));
+   assertEquals(View.VISIBLE, source.getVisibility());
+   assertNotEquals(c.getString(R.string.connection_access_hint), source.getText().toString());
+   assertTrue(top.contains(c.getString(R.string.direct_evidence)));
    assertTrue(top.contains(c.getString(R.string.enhanced_restricted)));
-   assertFalse(top.contains(c.getString(R.string.enhanced_needs_grant)));
   });
  }
  @Test public void directEvidenceDoesNotClaimShizukuIsRunning() {
   in.runOnMainSync(() -> {
-   long now=android.os.SystemClock.elapsedRealtime();
+   long now = android.os.SystemClock.elapsedRealtime();
    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,
-       EnhancedStatus.Result.CONNECTED,64,System.currentTimeMillis(),now,EnhancedStatus.Source.DIRECT));
-   assertEquals(c.getString(R.string.gms_connected),((TextView)activity.ui(R.id.statusHeadline)).getText().toString());
-   String top=((TextView)activity.ui(R.id.evidenceText)).getText().toString();
+       EnhancedStatus.Result.CONNECTED, System.currentTimeMillis(), now));
+   assertEquals(c.getString(R.string.gms_connected), ((TextView)activity.ui(R.id.statusHeadline)).getText().toString());
+   String top = ((TextView)activity.ui(R.id.evidenceText)).getText().toString();
    assertTrue(top.contains(c.getString(R.string.direct_evidence)));
-   assertFalse(top.contains(c.getString(R.string.enhanced_ready)));
+   assertFalse(top.toLowerCase(Locale.ROOT).contains("shizuku"));
   });
  }
  @Test public void openingTilePreservesInFlightShizukuSetup() {
   in.runOnMainSync(() -> {
    assertFalse(DirectGmsAccess.isReady(c));
    activity.selectTab(R.id.nav_settings);
-   SharedPreferences prefs = DiagnosticPreferences.prefs(c);
-   prefs.edit().putBoolean("enhanced", true).putBoolean("shizuku_temporary_setup", true).apply();
+   ShizukuBridge.beginGrantSession();
    Object tileSurface = new Object();
    try {
     GuardTileService.startDiagnostics(c, tileSurface);
-    assertTrue(DiagnosticPreferences.enhanced(c));
-    assertTrue(prefs.getBoolean("shizuku_temporary_setup", false));
+    assertTrue(ShizukuBridge.isGrantSessionActive());
    } finally {
     EnhancedRuntime.stopRefreshing(tileSurface);
-    prefs.edit().remove("enhanced").remove("shizuku_temporary_setup").apply();
+    ShizukuBridge.endGrantSession();
    }
   });
  }
  @Test public void authorizedConnectingHelperDoesNotAskForGrantAgain() throws Exception {
-  Field binding=ShizukuBridge.class.getDeclaredField("binding");binding.setAccessible(true);
-  Field tempSetup=MainActivity.class.getDeclaredField("temporaryShizukuSetup");tempSetup.setAccessible(true);
-  boolean before=binding.getBoolean(null);
+  Field binding = ShizukuBridge.class.getDeclaredField("binding");
+  binding.setAccessible(true);
+  boolean before = binding.getBoolean(null);
   try {
    in.runOnMainSync(() -> {
+    ShizukuBridge.beginGrantSession();
     try {
-     tempSetup.setBoolean(activity,true);
-     binding.setBoolean(null,true);
+     binding.setBoolean(null, true);
     } catch (IllegalAccessException e) { throw new AssertionError(e); }
-    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.CONNECTING,
-        EnhancedStatus.Result.NOT_CHECKED,0,0));
+    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.NOT_GRANTED,
+        EnhancedStatus.Result.NOT_CHECKED, 0));
     assertFalse(activity.ui(R.id.shizukuGrantBtn).isEnabled());
     assertFalse(activity.ui(R.id.adbGrantBtn).isEnabled());
-    assertEquals(c.getString(R.string.shizuku_connecting),((TextView)activity.ui(R.id.shizukuGrantBtn)).getText().toString());
+    assertEquals(c.getString(R.string.shizuku_connecting), ((TextView)activity.ui(R.id.shizukuGrantBtn)).getText().toString());
     // A completed/expired bind must restore a usable grant action.
-    try { binding.setBoolean(null,false); } catch (IllegalAccessException e) { throw new AssertionError(e); }
-    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.CONNECTING,
-        EnhancedStatus.Result.NOT_CHECKED,0,0));
+    try { binding.setBoolean(null, false); } catch (IllegalAccessException e) { throw new AssertionError(e); }
+    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.NOT_GRANTED,
+        EnhancedStatus.Result.NOT_CHECKED, 0));
     assertTrue(activity.ui(R.id.shizukuGrantBtn).isEnabled());
     assertTrue(activity.ui(R.id.adbGrantBtn).isEnabled());
-    assertEquals(c.getString(R.string.shizuku_grant_title),((TextView)activity.ui(R.id.shizukuGrantBtn)).getText().toString());
+    assertEquals(c.getString(R.string.shizuku_grant_title), ((TextView)activity.ui(R.id.shizukuGrantBtn)).getText().toString());
    });
-  } finally { in.runOnMainSync(() -> {
-   try {
-    binding.setBoolean(null,before);
-    tempSetup.setBoolean(activity,false);
-   } catch (IllegalAccessException e) { throw new AssertionError(e); }
-  }); }
-  in.runOnMainSync(() -> {
-   activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.CONNECTING,
-       EnhancedStatus.Result.NOT_CHECKED, 0, 0));
-   assertTrue(((TextView)activity.ui(R.id.evidenceText)).getText().toString().contains(c.getString(R.string.enhanced_connecting)));
-   assertFalse(((TextView)activity.ui(R.id.evidenceText)).getText().toString().contains(c.getString(R.string.enhanced_needs_grant)));
-  });
+  } finally {
+   in.runOnMainSync(() -> {
+    try {
+     binding.setBoolean(null, before);
+    } catch (IllegalAccessException e) { throw new AssertionError(e); }
+    ShizukuBridge.endGrantSession();
+   });
+  }
  }
  @Test public void lostGrantHidesFormerConnectionEvidence() {
   in.runOnMainSync(() -> {
-   activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,
-       EnhancedStatus.Result.NOT_CHECKED,64,0));
-   activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.NOT_AUTHORIZED,
-       EnhancedStatus.Result.CONNECTED, 64, 1234567890000L, android.os.SystemClock.elapsedRealtime()));
-   assertEquals(c.getString(R.string.connection_unknown),((TextView)activity.ui(R.id.statusHeadline)).getText().toString());
-   String top = ((TextView)activity.ui(R.id.evidenceText)).getText().toString();
-   assertTrue(top.contains(c.getString(R.string.enhanced_needs_grant)));
-   assertFalse(top.contains(c.getString(R.string.gms_connected)));
+   String previousError = PushRuntime.monitorError;
+   PushRuntime.monitorError = null;
+   try {
+    long now = android.os.SystemClock.elapsedRealtime();
+    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,
+        EnhancedStatus.Result.CONNECTED, 1234567890000L, now));
+    activity.renderEnhanced(new EnhancedStatus.Snapshot(EnhancedStatus.Access.NOT_GRANTED,
+        EnhancedStatus.Result.CONNECTED, 1234567890000L, now));
+    assertEquals(c.getString(R.string.connection_unknown), ((TextView)activity.ui(R.id.statusHeadline)).getText().toString());
+    TextView source = activity.ui(R.id.connectionSource);
+    TextView evidence = activity.ui(R.id.evidenceText);
+    assertEquals(View.VISIBLE, source.getVisibility());
+    assertEquals(c.getString(R.string.connection_access_hint), source.getText().toString());
+    assertEquals(View.GONE, evidence.getVisibility());
+    assertFalse(evidence.getText().toString().contains(c.getString(R.string.gms_connected)));
+   } finally {
+    PushRuntime.monitorError = previousError;
+   }
   });
  }
  @Test public void freshGmsConnectionLightsTileAndUpdatesDashboard() {
   in.runOnMainSync(() -> {
    long now=android.os.SystemClock.elapsedRealtime();
-   EnhancedStatus.Snapshot state=new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.CONNECTED,64,System.currentTimeMillis(),now);
+   EnhancedStatus.Snapshot state=new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.CONNECTED,System.currentTimeMillis(),now);
    android.service.quicksettings.Tile tile=emptyPlatformTile();
    GuardTileService.applyState(c,tile,state,now);
    assertEquals(android.service.quicksettings.Tile.STATE_ACTIVE,tile.getState());
@@ -695,10 +742,10 @@ public class PushDashboardTest {
   in.runOnMainSync(() -> {
    long now=android.os.SystemClock.elapsedRealtime();
    android.service.quicksettings.Tile tile=emptyPlatformTile();
-   GuardTileService.applyState(c,tile,new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.DISCONNECTED,64,42,now),now);
+   GuardTileService.applyState(c,tile,new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.DISCONNECTED,42,now),now);
    assertEquals(android.service.quicksettings.Tile.STATE_INACTIVE,tile.getState());
    assertEquals(c.getString(R.string.tile_disconnected),tile.getLabel());
-   GuardTileService.applyState(c,tile,new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.SYSTEM_RESTRICTED,64,42,now),now);
+   GuardTileService.applyState(c,tile,new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.SYSTEM_RESTRICTED,42,now),now);
    assertEquals(c.getString(R.string.tile_unknown),tile.getLabel());
    assertNotEquals(c.getString(R.string.tile_disconnected),tile.getLabel());
   });
@@ -708,9 +755,9 @@ public class PushDashboardTest {
    long now=android.os.SystemClock.elapsedRealtime();
    android.service.quicksettings.Tile tile=emptyPlatformTile();
    EnhancedStatus.Snapshot[] invalid={
-    new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.CONNECTED,64,42,now-15000),
-    new EnhancedStatus.Snapshot(EnhancedStatus.Access.NOT_AUTHORIZED,EnhancedStatus.Result.CONNECTED,64,42,now),
-    new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.NO_DATA,64,42,now)};
+    new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.CONNECTED,42,now-15000),
+    new EnhancedStatus.Snapshot(EnhancedStatus.Access.NOT_GRANTED,EnhancedStatus.Result.CONNECTED,42,now),
+    new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,EnhancedStatus.Result.NO_DATA,42,now)};
    for(EnhancedStatus.Snapshot state:invalid) {
     GuardTileService.applyState(c,tile,state,now);
     assertNotEquals(android.service.quicksettings.Tile.STATE_ACTIVE,tile.getState());
@@ -1032,19 +1079,16 @@ public class PushDashboardTest {
  @Test public void oneTimeShizukuSetupCleansUpWhenPermissionRequestIsDismissed() throws Exception {
   Field requesting = ShizukuBridge.class.getDeclaredField("requestingPermission");
   Field awaiting = MainActivity.class.getDeclaredField("awaitingShizukuConsent");
-  Field tempSetup = MainActivity.class.getDeclaredField("temporaryShizukuSetup");
-  requesting.setAccessible(true); awaiting.setAccessible(true); tempSetup.setAccessible(true);
+  requesting.setAccessible(true); awaiting.setAccessible(true);
   try {
    in.runOnMainSync(() -> {
     try {
      activity.selectTab(R.id.nav_settings);
-     DiagnosticPreferences.enhanced(c, true);
-     DiagnosticPreferences.prefs(c).edit().putBoolean("shizuku_temporary_setup", true).commit();
-     tempSetup.setBoolean(activity, true);
+     ShizukuBridge.beginGrantSession();
      awaiting.setBoolean(activity, true);
      requesting.setBoolean(null, true);
      activity.renderEnhanced(new EnhancedStatus.Snapshot(
-         EnhancedStatus.Access.NOT_AUTHORIZED, EnhancedStatus.Result.NOT_CHECKED, 0, 0));
+         EnhancedStatus.Access.NOT_GRANTED, EnhancedStatus.Result.NOT_CHECKED, 0));
      assertFalse(activity.ui(R.id.shizukuGrantBtn).isEnabled());
      assertFalse(activity.ui(R.id.adbGrantBtn).isEnabled());
      assertEquals(c.getString(R.string.shizuku_connecting),
@@ -1052,8 +1096,7 @@ public class PushDashboardTest {
      ShizukuBridge.clearStalePermissionRequest();
      activity.renderConnection();
      assertFalse(ShizukuBridge.isRequestingPermission());
-     assertFalse(DiagnosticPreferences.enhanced(c));
-     assertFalse(DiagnosticPreferences.prefs(c).contains("shizuku_temporary_setup"));
+     assertFalse(ShizukuBridge.isGrantSessionActive());
      assertTrue(activity.ui(R.id.shizukuGrantBtn).isEnabled());
      assertTrue(activity.ui(R.id.adbGrantBtn).isEnabled());
      assertEquals(c.getString(R.string.shizuku_grant_title),
@@ -1065,33 +1108,30 @@ public class PushDashboardTest {
     try {
      requesting.setBoolean(null, false);
      awaiting.setBoolean(activity, false);
-     tempSetup.setBoolean(activity, false);
     } catch (IllegalAccessException e) { throw new AssertionError(e); }
+    ShizukuBridge.endGrantSession();
    });
   }
  }
  @Test public void tileSubtitlesDistinguishShizukuAndRefreshStates() {
-  if (android.os.Build.VERSION.SDK_INT < 29) return;
   in.runOnMainSync(() -> {
    long now = android.os.SystemClock.elapsedRealtime();
    android.service.quicksettings.Tile tile = emptyPlatformTile();
    GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
-       EnhancedStatus.Access.DISABLED, EnhancedStatus.Result.NOT_CHECKED, 0, 0), now);
-   assertEquals(c.getString(R.string.tile_requires_shizuku), tile.getSubtitle().toString());
+       EnhancedStatus.Access.NOT_GRANTED, EnhancedStatus.Result.NOT_CHECKED, 0), now);
+   assertEquals(c.getString(R.string.tile_requires_access), tile.getSubtitle().toString());
    GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
-       EnhancedStatus.Access.NOT_RUNNING, EnhancedStatus.Result.NOT_CHECKED, 0, 0), now);
-   assertEquals(c.getString(R.string.tile_shizuku_not_running), tile.getSubtitle().toString());
-   GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
-       EnhancedStatus.Access.CONNECTING, EnhancedStatus.Result.NOT_CHECKED, 0, 0), now);
-   assertEquals(c.getString(R.string.shizuku_connecting), tile.getSubtitle().toString());
-   GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
-       EnhancedStatus.Access.READY, EnhancedStatus.Result.CHECKING, 64, 0, now), now);
+       EnhancedStatus.Access.READY, EnhancedStatus.Result.CHECKING, 0, now), now);
    assertEquals(c.getString(R.string.checking), tile.getSubtitle().toString());
    GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
-       EnhancedStatus.Access.READY, EnhancedStatus.Result.CONNECTED, 64, 42, now), now);
-   assertEquals(c.getString(R.string.tile_recent_check), tile.getSubtitle().toString());
+       EnhancedStatus.Access.READY, EnhancedStatus.Result.NO_DATA, 42, now), now);
+   assertEquals(c.getString(R.string.tile_unknown_note), tile.getSubtitle().toString());
    GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
-       EnhancedStatus.Access.READY, EnhancedStatus.Result.CONNECTED, 64, 42, now - 15000), now);
+       EnhancedStatus.Access.READY, EnhancedStatus.Result.CONNECTED, 42, now), now);
+   assertEquals(c.getString(R.string.tile_recent_check), tile.getSubtitle().toString());
+   assertEquals(c.getString(R.string.gms_connected), tile.getStateDescription().toString());
+   GuardTileService.applyState(c, tile, new EnhancedStatus.Snapshot(
+       EnhancedStatus.Access.READY, EnhancedStatus.Result.CONNECTED, 42, now - 15000), now);
    assertEquals(c.getString(R.string.tile_stale), tile.getSubtitle().toString());
   });
  }
@@ -1215,6 +1255,8 @@ public class PushDashboardTest {
     assertEquals(0, c.getResources().getIdentifier("observeSwitch", "id", pkg));
     assertEquals(0, c.getResources().getIdentifier("settings_title", "string", pkg));
     assertEquals(0, c.getResources().getIdentifier("observe_events", "string", pkg));
+    assertEquals(0, c.getResources().getIdentifier("appearance_title_v3", "string", pkg));
+    assertEquals(0, c.getResources().getIdentifier("helper_evidence", "string", pkg));
 
     TextView source = activity.ui(R.id.connectionSource);
     assertEquals(View.VISIBLE, source.getVisibility());
@@ -1224,7 +1266,7 @@ public class PushDashboardTest {
     Set<String> settingsTexts = collectTexts(activity.ui(R.id.settingsScroll));
     assertTrue(settingsTexts.contains(c.getString(R.string.settings_access_title)));
     assertTrue(settingsTexts.contains(c.getString(R.string.settings_tile_title)));
-    assertTrue(settingsTexts.contains(c.getString(R.string.appearance_title_v3)));
+    assertTrue(settingsTexts.contains(c.getString(R.string.appearance_title)));
     assertTrue(settingsTexts.contains(c.getString(R.string.about_title)));
     assertTrue(activity.ui(R.id.aboutCard).isClickable());
 
