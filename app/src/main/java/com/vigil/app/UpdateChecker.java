@@ -56,15 +56,22 @@ final class UpdateChecker {
         final String releaseUrl;
         final String apkDownloadUrl;
         final long apkSizeBytes;
+        final String apkSha256;
 
         ReleaseInfo(String tagName, String title, String notes, String releaseUrl,
                 String apkDownloadUrl, long apkSizeBytes) {
+            this(tagName, title, notes, releaseUrl, apkDownloadUrl, apkSizeBytes, null);
+        }
+
+        ReleaseInfo(String tagName, String title, String notes, String releaseUrl,
+                String apkDownloadUrl, long apkSizeBytes, String apkSha256) {
             this.tagName = tagName;
             this.title = title;
             this.notes = notes;
             this.releaseUrl = releaseUrl;
             this.apkDownloadUrl = apkDownloadUrl;
             this.apkSizeBytes = apkSizeBytes;
+            this.apkSha256 = apkSha256;
         }
     }
 
@@ -267,14 +274,19 @@ final class UpdateChecker {
         if (!isTrustedGitHubRepoUrl(releaseUrl)) {
             releaseUrl = RELEASES_URL;
         }
-        String notes = sanitizeNotes(asString(root.get("body")));
+        String rawBody = asString(root.get("body"));
+        String notes = sanitizeNotes(rawBody);
 
+        String apkName = null;
         String apkDownloadUrl = null;
         long apkSizeBytes = -1L;
+        String apkAssetDigest = null;
         Object assetsObj = root.get("assets");
         if (assetsObj instanceof List<?>) {
+            String fallbackName = null;
             String fallbackUrl = null;
             long fallbackSize = -1L;
+            String fallbackDigest = null;
             for (Object item : (List<?>) assetsObj) {
                 if (!(item instanceof Map<?, ?>)) continue;
                 Map<?, ?> asset = (Map<?, ?>) item;
@@ -282,23 +294,32 @@ final class UpdateChecker {
                 String downloadUrl = asNonEmptyString(asset.get("browser_download_url"));
                 if (name == null || !isTrustedGitHubRepoUrl(downloadUrl)) continue;
                 long size = asNonNegativeLong(asset.get("size"));
+                String digest = UpdateInstaller.parseAssetSha256Digest(asNonEmptyString(asset.get("digest")));
                 if (EXPECTED_APK_NAME.equalsIgnoreCase(name)) {
+                    apkName = name;
                     apkDownloadUrl = downloadUrl;
                     apkSizeBytes = size;
+                    apkAssetDigest = digest;
                     break;
                 }
                 if (fallbackUrl == null && name.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                    fallbackName = name;
                     fallbackUrl = downloadUrl;
                     fallbackSize = size;
+                    fallbackDigest = digest;
                 }
             }
             if (apkDownloadUrl == null && fallbackUrl != null) {
+                apkName = fallbackName;
                 apkDownloadUrl = fallbackUrl;
                 apkSizeBytes = fallbackSize;
+                apkAssetDigest = fallbackDigest;
             }
         }
 
-        ReleaseInfo info = new ReleaseInfo(tagName, title, notes, releaseUrl, apkDownloadUrl, apkSizeBytes);
+        String apkSha256 = apkDownloadUrl == null ? null
+                : UpdateInstaller.resolveReleaseApkSha256(apkAssetDigest, rawBody, apkName);
+        ReleaseInfo info = new ReleaseInfo(tagName, title, notes, releaseUrl, apkDownloadUrl, apkSizeBytes, apkSha256);
         return compareRelease(info, currentVersion);
     }
 

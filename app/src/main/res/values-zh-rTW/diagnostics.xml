@@ -162,8 +162,22 @@
     <string name="about_update_dialog_versions">目前版本：v%1$s → 最新版本：%2$s</string>
     <string name="about_update_dialog_apk_size">安裝檔大小：%1$s</string>
     <string name="about_update_no_notes">前往發佈頁查看更新詳情。</string>
-    <string name="about_update_download_apk">下載 APK</string>
+    <string name="about_update_download_apk">下載並安裝</string>
     <string name="about_update_open_release">查看發佈頁</string>
+    <string name="about_update_downloading_title">正在下載 %1$s</string>
+    <string name="about_update_downloading">正在下載安裝檔…</string>
+    <string name="about_update_downloading_progress">正在下載… %1$d%% (%2$s / %3$s)</string>
+    <string name="about_update_downloading_bytes">已下載 %1$s…</string>
+    <string name="about_update_verifying">正在驗證安裝檔簽章與完整性…</string>
+    <string name="about_update_download_failed_title">更新下載失敗</string>
+    <string name="about_update_download_failed">無法下載安裝檔。請檢查網路後重試，或直接前往發佈頁下載。</string>
+    <string name="about_update_verify_failed">下載的安裝檔未通過完整性或簽章驗證，已自動刪除。可前往發佈頁手動核對下載。</string>
+    <string name="about_update_retry">重試</string>
+    <string name="about_update_install_permission_title">需要安裝未知應用程式權限</string>
+    <string name="about_update_install_permission_message">請在系統設定中為 Vigil 開啟「允許安裝未知應用程式」。開啟後返回本頁即可自動繼續安裝已驗證的更新檔。</string>
+    <string name="about_update_open_install_settings">前往設定</string>
+    <string name="about_update_install_failed_title">無法啟動安裝程式</string>
+    <string name="about_update_install_failed">無法開啟系統安裝介面。</string>
     <string name="about_section_project">專案與支援</string>
     <string name="about_repo_title">GitHub 儲存庫</string>
     <string name="about_repo_summary">github.com/maixuanfeng1/vigil</string>
@@ -197,6 +211,6 @@
     <string name="about_upstream_summary">基於 ReedGAOOO/FCMGuard-HyperOS 開發</string>
     <string name="about_privacy_title">隱私與執行邊界</string>
     <string name="about_privacy_summary">嚴格唯讀、零背景常駐、無任何資料收集</string>
-    <string name="about_privacy_body">Vigil 是一款嚴格唯讀的診斷工具，不申請背景常駐或前景服務權限，不顯示常駐通知，也不收集或上傳任何使用資料。\n\n診斷狀態僅儲存在本機。僅在前景使用且網路切換、或您主動點選「立即檢查」「嘗試傳送心跳」時，應用程式才會探測 mtalk.google.com 連線狀態；僅在您主動點選「檢查更新」時，才會請求 GitHub Releases API。</string>
+    <string name="about_privacy_body">Vigil 是一款嚴格唯讀的診斷工具，不申請背景常駐或前景服務權限，不顯示常駐通知，也不收集或上傳任何使用資料。\n\n診斷狀態僅儲存在本機。僅在前景使用且網路切換、或您主動點選「立即檢查」「嘗試傳送心跳」時，應用程式才會探測 mtalk.google.com 連線狀態；僅在您主動點選「檢查更新」或「下載並安裝」時，才會請求 GitHub Releases。</string>
     <string name="about_close_action">關閉</string>
 </resources>

@@ -41,8 +41,10 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -61,18 +63,70 @@ public class AboutActivity extends AppCompatActivity {
     private static final String STATE_RELEASE_URL = "update_release_url";
     private static final String STATE_APK_URL = "update_apk_url";
     private static final String STATE_APK_SIZE = "update_apk_size";
+    private static final String STATE_APK_SHA256 = "update_apk_sha256";
+    private static final String STATE_PENDING_INSTALL_STATE = "pending_install_state";
+    private static final String STATE_PENDING_INSTALL_NAME = "pending_install_name";
+    private static final String STATE_PENDING_INSTALL_SHA256 = "pending_install_sha256";
+    private static final String STATE_PENDING_INSTALL_RELEASE_URL = "pending_install_release_url";
+
+    private enum PendingInstallState {
+        NONE,
+        NEEDS_PERMISSION,
+        WAITING_SETTINGS,
+        REVERIFYING,
+        READY_TO_LAUNCH
+    }
+
+    interface UpdateDownloader {
+        UpdateInstaller.DownloadResult download(Context app, UpdateChecker.ReleaseInfo release,
+                UpdateInstaller.ProgressListener listener, UpdateInstaller.CancelHandle cancelHandle);
+    }
+
+    interface UpdateVerifier {
+        boolean verify(Context app, File apkFile, String expectedSha256);
+    }
+
+    interface InstallerIntentResolver {
+        Intent resolve(Context context, File apkFile);
+    }
 
     private final ExecutorService updateWorker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "vigil-update-check");
         thread.setDaemon(true);
         return thread;
     });
+    private final ExecutorService downloadWorker = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "vigil-update-download");
+        thread.setDaemon(true);
+        return thread;
+    });
     private Future<?> activeUpdateTask;
+    private Future<?> activeDownloadTask;
+    private Future<?> activeVerifyTask;
+    private UpdateInstaller.CancelHandle activeDownloadCancel;
     private boolean checkingUpdate;
+    private boolean downloadingUpdate;
+    private boolean resumed;
     private int updateRequestGen;
+    private int downloadRequestGen;
+    private int verifyRequestGen;
     private UpdateChecker.Result lastUpdateResult;
+    private File pendingInstallFile;
+    private String pendingInstallSha256;
+    private String pendingInstallReleaseUrl;
+    private boolean pendingInstallNeedsReverify;
+    private PendingInstallState pendingInstallState = PendingInstallState.NONE;
+
+    UpdateDownloader updateDownloader = UpdateInstaller::downloadAndVerify;
+    UpdateVerifier updateVerifier = UpdateInstaller::verifyDownloadedApk;
+    InstallerIntentResolver installerIntentResolver = UpdateInstaller::resolveSystemInstallerIntent;
+    static Boolean canRequestInstallsOverrideForTest;
 
     AlertDialog activeUpdateDialog;
+    AlertDialog activeDownloadDialog;
+    AlertDialog activeInstallPermissionDialog;
+    AlertDialog activeDownloadErrorDialog;
+    AlertDialog activeInstallErrorDialog;
     AlertDialog activeLicensePickerDialog;
     AlertDialog activeLicenseDialog;
     AlertDialog activePrivacyDialog;
@@ -166,15 +220,31 @@ public class AboutActivity extends AppCompatActivity {
         ui(R.id.aboutPrivacyRow).setOnClickListener(v -> showPrivacyDialog());
 
         UpdateChecker.Result restored = restoreUpdateResult(state);
+        restorePendingInstall(state);
         renderUpdateResult(restored, false);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(!ThemeHelper.isDark(this));
         bars.setAppearanceLightNavigationBars(!ThemeHelper.isDark(this));
+        maybeContinuePendingInstall();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        cancelActiveDownload();
+        cancelActiveReverify();
+        super.onStop();
     }
 
     @Override
@@ -188,7 +258,15 @@ public class AboutActivity extends AppCompatActivity {
                 outState.putString(STATE_RELEASE_URL, lastUpdateResult.release.releaseUrl);
                 outState.putString(STATE_APK_URL, lastUpdateResult.release.apkDownloadUrl);
                 outState.putLong(STATE_APK_SIZE, lastUpdateResult.release.apkSizeBytes);
+                outState.putString(STATE_APK_SHA256, lastUpdateResult.release.apkSha256);
             }
+        }
+        if (pendingInstallFile != null && pendingInstallState != PendingInstallState.NONE
+                && UpdateInstaller.isValidSha256Hex(pendingInstallSha256)) {
+            outState.putString(STATE_PENDING_INSTALL_STATE, pendingInstallState.name());
+            outState.putString(STATE_PENDING_INSTALL_NAME, pendingInstallFile.getName());
+            outState.putString(STATE_PENDING_INSTALL_SHA256, pendingInstallSha256);
+            outState.putString(STATE_PENDING_INSTALL_RELEASE_URL, pendingInstallReleaseUrl);
         }
         super.onSaveInstanceState(outState);
     }
@@ -196,12 +274,22 @@ public class AboutActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         updateRequestGen++;
+        cancelActiveDownload();
+        cancelActiveReverify();
         if (activeUpdateTask != null) {
             activeUpdateTask.cancel(true);
             activeUpdateTask = null;
         }
         dismissDialog(activeUpdateDialog);
         activeUpdateDialog = null;
+        dismissDialog(activeDownloadDialog);
+        activeDownloadDialog = null;
+        dismissDialog(activeInstallPermissionDialog);
+        activeInstallPermissionDialog = null;
+        dismissDialog(activeDownloadErrorDialog);
+        activeDownloadErrorDialog = null;
+        dismissDialog(activeInstallErrorDialog);
+        activeInstallErrorDialog = null;
         dismissDialog(activeLicensePickerDialog);
         activeLicensePickerDialog = null;
         dismissDialog(activeLicenseDialog);
@@ -209,6 +297,7 @@ public class AboutActivity extends AppCompatActivity {
         dismissDialog(activePrivacyDialog);
         activePrivacyDialog = null;
         updateWorker.shutdownNow();
+        downloadWorker.shutdownNow();
         super.onDestroy();
     }
 
@@ -336,9 +425,9 @@ public class AboutActivity extends AppCompatActivity {
                 .setView(content)
                 .setNegativeButton(R.string.cancel_action, null);
 
-        if (UpdateChecker.isTrustedGitHubRepoUrl(release.apkDownloadUrl)) {
+        if (UpdateInstaller.canDownloadInApp(release)) {
             builder.setPositiveButton(R.string.about_update_download_apk,
-                    (d, w) -> openUrl(release.apkDownloadUrl));
+                    (d, w) -> startApkDownload(release));
             builder.setNeutralButton(R.string.about_update_open_release,
                     (d, w) -> openUrl(releasePageUrl));
         } else {
@@ -353,6 +442,420 @@ public class AboutActivity extends AppCompatActivity {
         activeUpdateDialog = dialog;
         dialog.show();
         ensureDialogButtonsVisible(dialog);
+    }
+
+    void startApkDownload(UpdateChecker.ReleaseInfo release) {
+        if (release == null || isFinishing() || isDestroyed() || downloadWorker.isShutdown()) return;
+        final String releasePageUrl = UpdateChecker.isTrustedGitHubRepoUrl(release.releaseUrl)
+                ? release.releaseUrl : UpdateChecker.RELEASES_URL;
+        if (!UpdateInstaller.canDownloadInApp(release)) {
+            openUrl(releasePageUrl);
+            return;
+        }
+        if (downloadingUpdate) return;
+        cancelActiveReverify();
+        clearPendingInstall(true);
+        downloadingUpdate = true;
+        dismissDialog(activeDownloadErrorDialog);
+        activeDownloadErrorDialog = null;
+        dismissDialog(activeInstallErrorDialog);
+        activeInstallErrorDialog = null;
+        dismissDialog(activeInstallPermissionDialog);
+        activeInstallPermissionDialog = null;
+
+        final int generation = ++downloadRequestGen;
+        final UpdateInstaller.CancelHandle cancelHandle = new UpdateInstaller.CancelHandle();
+        activeDownloadCancel = cancelHandle;
+
+        View content = getLayoutInflater().inflate(R.layout.dialog_update_download, null);
+        TextView statusView = content.findViewById(R.id.updateDownloadStatus);
+        LinearProgressIndicator progressView = content.findViewById(R.id.updateDownloadProgress);
+        statusView.setText(R.string.about_update_downloading);
+        progressView.setIndeterminate(true);
+
+        dismissDialog(activeDownloadDialog);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.about_update_downloading_title, release.tagName))
+                .setView(content)
+                .setCancelable(false)
+                .setNegativeButton(R.string.cancel_action, (d, w) -> cancelActiveDownload())
+                .create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnDismissListener(d -> {
+            if (activeDownloadDialog == dialog) activeDownloadDialog = null;
+        });
+        activeDownloadDialog = dialog;
+        dialog.show();
+
+        final Context app = getApplicationContext();
+        final UpdateDownloader downloader = updateDownloader;
+        UpdateInstaller.ProgressListener progressListener = new UpdateInstaller.ProgressListener() {
+            @Override
+            public void onProgress(long downloadedBytes, long totalBytes) {
+                runOnUiThread(() -> {
+                    if (generation != downloadRequestGen || isFinishing() || isDestroyed()
+                            || activeDownloadDialog != dialog) return;
+                    if (totalBytes > 0L) {
+                        int percent = (int) Math.min(100L, (downloadedBytes * 100L) / totalBytes);
+                        if (progressView.isIndeterminate()) {
+                            progressView.setIndeterminate(false);
+                            progressView.setMax(100);
+                        }
+                        progressView.setProgressCompat(percent, false);
+                        statusView.setText(getString(R.string.about_update_downloading_progress,
+                                percent,
+                                Formatter.formatShortFileSize(AboutActivity.this, downloadedBytes),
+                                Formatter.formatShortFileSize(AboutActivity.this, totalBytes)));
+                    } else if (downloadedBytes > 0L) {
+                        statusView.setText(getString(R.string.about_update_downloading_bytes,
+                                Formatter.formatShortFileSize(AboutActivity.this, downloadedBytes)));
+                    }
+                });
+            }
+
+            @Override
+            public void onVerifying() {
+                runOnUiThread(() -> {
+                    if (generation != downloadRequestGen || isFinishing() || isDestroyed()
+                            || activeDownloadDialog != dialog) return;
+                    progressView.setIndeterminate(true);
+                    statusView.setText(R.string.about_update_verifying);
+                });
+            }
+        };
+
+        activeDownloadTask = downloadWorker.submit(() -> {
+            UpdateInstaller.DownloadResult result = downloader.download(app, release, progressListener, cancelHandle);
+            runOnUiThread(() -> {
+                if (generation != downloadRequestGen) {
+                    if (result != null && result.apkFile != null) {
+                        UpdateInstaller.releaseAndDeleteFile(result.apkFile);
+                    }
+                    return;
+                }
+                downloadingUpdate = false;
+                activeDownloadTask = null;
+                activeDownloadCancel = null;
+                if (activeDownloadDialog == dialog) {
+                    dismissDialog(dialog);
+                    activeDownloadDialog = null;
+                }
+                if (isFinishing() || isDestroyed()) {
+                    if (result != null && result.apkFile != null) {
+                        UpdateInstaller.releaseAndDeleteFile(result.apkFile);
+                    }
+                    return;
+                }
+                if (result == null) {
+                    showDownloadFailedDialog(release, UpdateInstaller.DownloadStatus.DOWNLOAD_FAILED);
+                    return;
+                }
+                switch (result.status) {
+                    case SUCCESS:
+                        handleVerifiedApkReady(result.apkFile, release.apkSha256, releasePageUrl);
+                        break;
+                    case CANCELLED:
+                        if (result.apkFile != null) {
+                            UpdateInstaller.releaseAndDeleteFile(result.apkFile);
+                        }
+                        break;
+                    case OFFLINE:
+                    case VERIFY_FAILED:
+                    case DOWNLOAD_FAILED:
+                    default:
+                        showDownloadFailedDialog(release, result.status);
+                        break;
+                }
+            });
+        });
+    }
+
+    private void cancelActiveDownload() {
+        downloadRequestGen++;
+        downloadingUpdate = false;
+        if (activeDownloadCancel != null) {
+            activeDownloadCancel.cancel();
+            activeDownloadCancel = null;
+        }
+        if (activeDownloadTask != null) {
+            activeDownloadTask.cancel(true);
+            activeDownloadTask = null;
+        }
+        dismissDialog(activeDownloadDialog);
+        activeDownloadDialog = null;
+    }
+
+    private void cancelActiveReverify() {
+        verifyRequestGen++;
+        if (activeVerifyTask != null) {
+            activeVerifyTask.cancel(true);
+            activeVerifyTask = null;
+        }
+    }
+
+    private void clearPendingInstall(boolean deleteFile) {
+        File toCleanup = pendingInstallFile;
+        pendingInstallFile = null;
+        pendingInstallSha256 = null;
+        pendingInstallReleaseUrl = null;
+        pendingInstallNeedsReverify = false;
+        pendingInstallState = PendingInstallState.NONE;
+        if (deleteFile && toCleanup != null) {
+            UpdateInstaller.releaseAndDeleteFile(toCleanup);
+        }
+    }
+
+    private void showDownloadFailedDialog(UpdateChecker.ReleaseInfo release, UpdateInstaller.DownloadStatus status) {
+        if (release == null || !resumed || isFinishing() || isDestroyed()) return;
+        dismissDialog(activeDownloadErrorDialog);
+        int messageRes = status == UpdateInstaller.DownloadStatus.OFFLINE
+                ? R.string.about_update_offline
+                : status == UpdateInstaller.DownloadStatus.VERIFY_FAILED
+                ? R.string.about_update_verify_failed
+                : R.string.about_update_download_failed;
+        String releasePageUrl = UpdateChecker.isTrustedGitHubRepoUrl(release.releaseUrl)
+                ? release.releaseUrl : UpdateChecker.RELEASES_URL;
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.about_update_download_failed_title)
+                .setMessage(messageRes)
+                .setPositiveButton(R.string.about_update_retry, (d, w) -> startApkDownload(release))
+                .setNeutralButton(R.string.about_update_open_release, (d, w) -> openUrl(releasePageUrl))
+                .setNegativeButton(R.string.about_close_action, null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (activeDownloadErrorDialog == dialog) activeDownloadErrorDialog = null;
+        });
+        activeDownloadErrorDialog = dialog;
+        dialog.show();
+        ensureDialogButtonsVisible(dialog);
+    }
+
+    private boolean canInstallPackages() {
+        return canRequestInstallsOverrideForTest != null
+                ? canRequestInstallsOverrideForTest
+                : UpdateInstaller.canRequestPackageInstalls(this);
+    }
+
+    private void handleVerifiedApkReady(File apkFile, String expectedSha256, String releasePageUrl) {
+        if (isFinishing() || isDestroyed()) {
+            UpdateInstaller.releaseAndDeleteFile(apkFile);
+            return;
+        }
+        String safeReleaseUrl = UpdateChecker.isTrustedGitHubRepoUrl(releasePageUrl)
+                ? releasePageUrl : UpdateChecker.RELEASES_URL;
+        if (apkFile == null || !apkFile.isFile() || !UpdateInstaller.isValidSha256Hex(expectedSha256)) {
+            UpdateInstaller.releaseAndDeleteFile(apkFile);
+            showInstallFailedDialog(null, null, safeReleaseUrl);
+            return;
+        }
+        UpdateInstaller.protectFile(apkFile);
+        pendingInstallFile = apkFile;
+        pendingInstallSha256 = expectedSha256;
+        pendingInstallReleaseUrl = safeReleaseUrl;
+        pendingInstallNeedsReverify = false;
+
+        if (!canInstallPackages()) {
+            pendingInstallState = PendingInstallState.NEEDS_PERMISSION;
+            if (resumed) {
+                showInstallPermissionDialog();
+            }
+            return;
+        }
+        pendingInstallState = PendingInstallState.READY_TO_LAUNCH;
+        if (!resumed) {
+            return;
+        }
+        launchSystemInstaller(apkFile, expectedSha256, safeReleaseUrl);
+    }
+
+    private void launchSystemInstaller(File apkFile, String expectedSha256, String releasePageUrl) {
+        if (!resumed || isFinishing() || isDestroyed()) {
+            if (apkFile != null && apkFile.isFile() && UpdateInstaller.isValidSha256Hex(expectedSha256)) {
+                pendingInstallFile = apkFile;
+                pendingInstallSha256 = expectedSha256;
+                pendingInstallReleaseUrl = releasePageUrl;
+                pendingInstallState = PendingInstallState.READY_TO_LAUNCH;
+            }
+            return;
+        }
+        String safeReleaseUrl = UpdateChecker.isTrustedGitHubRepoUrl(releasePageUrl)
+                ? releasePageUrl : UpdateChecker.RELEASES_URL;
+        if (apkFile == null || !apkFile.isFile()) {
+            clearPendingInstall(false);
+            showInstallFailedDialog(null, null, safeReleaseUrl);
+            return;
+        }
+        Intent installIntent;
+        try {
+            installIntent = installerIntentResolver.resolve(this, apkFile);
+        } catch (RuntimeException ignored) {
+            installIntent = null;
+        }
+        if (installIntent == null) {
+            pendingInstallState = PendingInstallState.READY_TO_LAUNCH;
+            showInstallFailedDialog(apkFile, expectedSha256, safeReleaseUrl);
+            return;
+        }
+        try {
+            startActivity(installIntent);
+            // Release active protection and stamp handoff time so the APK expires after the grace window.
+            UpdateInstaller.markHandedOffToInstaller(apkFile);
+            clearPendingInstall(false);
+        } catch (RuntimeException ignored) {
+            pendingInstallState = PendingInstallState.READY_TO_LAUNCH;
+            showInstallFailedDialog(apkFile, expectedSha256, safeReleaseUrl);
+        }
+    }
+
+    private void showInstallFailedDialog(File apkFile, String expectedSha256, String releasePageUrl) {
+        if (!resumed || isFinishing() || isDestroyed()) return;
+        dismissDialog(activeInstallErrorDialog);
+        String safeReleaseUrl = UpdateChecker.isTrustedGitHubRepoUrl(releasePageUrl)
+                ? releasePageUrl : UpdateChecker.RELEASES_URL;
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.about_update_install_failed_title)
+                .setMessage(R.string.about_update_install_failed)
+                .setNeutralButton(R.string.about_update_open_release, (d, w) -> {
+                    clearPendingInstall(true);
+                    openUrl(safeReleaseUrl);
+                })
+                .setNegativeButton(R.string.about_close_action, (d, w) -> clearPendingInstall(true))
+                .setOnCancelListener(d -> clearPendingInstall(true));
+        if (apkFile != null && apkFile.isFile() && UpdateInstaller.isValidSha256Hex(expectedSha256)) {
+            builder.setPositiveButton(R.string.about_update_retry,
+                    (d, w) -> launchSystemInstaller(apkFile, expectedSha256, safeReleaseUrl));
+        }
+        AlertDialog dialog = builder.create();
+        dialog.setOnDismissListener(d -> {
+            if (activeInstallErrorDialog == dialog) activeInstallErrorDialog = null;
+        });
+        activeInstallErrorDialog = dialog;
+        dialog.show();
+        ensureDialogButtonsVisible(dialog);
+    }
+
+    private void showInstallPermissionDialog() {
+        if (!resumed || isFinishing() || isDestroyed()) return;
+        dismissDialog(activeInstallPermissionDialog);
+        final String releasePageUrl = UpdateChecker.isTrustedGitHubRepoUrl(pendingInstallReleaseUrl)
+                ? pendingInstallReleaseUrl : UpdateChecker.RELEASES_URL;
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.about_update_install_permission_title)
+                .setMessage(R.string.about_update_install_permission_message)
+                .setPositiveButton(R.string.about_update_open_install_settings, (d, w) -> {
+                    Intent settingsIntent = UpdateInstaller.buildUnknownSourcesSettingsIntent(this);
+                    if (settingsIntent == null) {
+                        launchSystemInstaller(pendingInstallFile, pendingInstallSha256, releasePageUrl);
+                        return;
+                    }
+                    pendingInstallState = PendingInstallState.WAITING_SETTINGS;
+                    try {
+                        startActivity(settingsIntent);
+                    } catch (RuntimeException ignored) {
+                        pendingInstallState = PendingInstallState.NEEDS_PERMISSION;
+                        showInstallFailedDialog(pendingInstallFile, pendingInstallSha256, releasePageUrl);
+                    }
+                })
+                .setNeutralButton(R.string.about_update_open_release, (d, w) -> {
+                    clearPendingInstall(true);
+                    openUrl(releasePageUrl);
+                })
+                .setNegativeButton(R.string.cancel_action, (d, w) -> clearPendingInstall(true))
+                .setOnCancelListener(d -> clearPendingInstall(true))
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (activeInstallPermissionDialog == dialog) activeInstallPermissionDialog = null;
+        });
+        activeInstallPermissionDialog = dialog;
+        dialog.show();
+        ensureDialogButtonsVisible(dialog);
+    }
+
+    private void maybeContinuePendingInstall() {
+        if (pendingInstallState == PendingInstallState.NONE || pendingInstallFile == null) return;
+        File candidate = pendingInstallFile;
+        String expectedSha = pendingInstallSha256;
+        String releasePageUrl = pendingInstallReleaseUrl != null ? pendingInstallReleaseUrl : UpdateChecker.RELEASES_URL;
+        if (!candidate.isFile() || !UpdateInstaller.isValidSha256Hex(expectedSha)) {
+            clearPendingInstall(true);
+            return;
+        }
+        if (!canInstallPackages()) {
+            pendingInstallState = PendingInstallState.NEEDS_PERMISSION;
+            if (activeInstallPermissionDialog == null || !activeInstallPermissionDialog.isShowing()) {
+                showInstallPermissionDialog();
+            }
+            return;
+        }
+        dismissDialog(activeInstallPermissionDialog);
+        activeInstallPermissionDialog = null;
+        if (!pendingInstallNeedsReverify && pendingInstallState != PendingInstallState.REVERIFYING) {
+            launchSystemInstaller(candidate, expectedSha, releasePageUrl);
+            return;
+        }
+        startPendingReverify(candidate, expectedSha, releasePageUrl);
+    }
+
+    private void startPendingReverify(File candidate, String expectedSha, String releasePageUrl) {
+        if (downloadWorker.isShutdown() || isFinishing() || isDestroyed()) return;
+        cancelActiveReverify();
+        pendingInstallState = PendingInstallState.REVERIFYING;
+        final int generation = ++verifyRequestGen;
+        final Context app = getApplicationContext();
+        final UpdateVerifier verifier = updateVerifier;
+        activeVerifyTask = downloadWorker.submit(() -> {
+            boolean valid = verifier.verify(app, candidate, expectedSha);
+            runOnUiThread(() -> {
+                if (generation != verifyRequestGen || isFinishing() || isDestroyed()) return;
+                activeVerifyTask = null;
+                if (valid) {
+                    pendingInstallNeedsReverify = false;
+                    if (!resumed) {
+                        pendingInstallState = PendingInstallState.READY_TO_LAUNCH;
+                        return;
+                    }
+                    launchSystemInstaller(candidate, expectedSha, releasePageUrl);
+                } else {
+                    clearPendingInstall(true);
+                    showMessage(getString(R.string.about_update_verify_failed));
+                }
+            });
+        });
+    }
+
+    private void restorePendingInstall(Bundle state) {
+        if (state == null || !state.containsKey(STATE_PENDING_INSTALL_STATE)) return;
+        String rawState = state.getString(STATE_PENDING_INSTALL_STATE);
+        PendingInstallState restoredState;
+        try {
+            restoredState = rawState == null ? PendingInstallState.NONE : PendingInstallState.valueOf(rawState);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+        if (restoredState == PendingInstallState.NONE) return;
+        String fileName = state.getString(STATE_PENDING_INSTALL_NAME);
+        String sha256 = state.getString(STATE_PENDING_INSTALL_SHA256);
+        String releaseUrl = state.getString(STATE_PENDING_INSTALL_RELEASE_URL, UpdateChecker.RELEASES_URL);
+        if (fileName == null || fileName.isEmpty() || fileName.contains("/") || fileName.contains("\\")
+                || fileName.contains("..") || !UpdateInstaller.isValidSha256Hex(sha256)) {
+            return;
+        }
+        File dir = UpdateInstaller.updatesDir(this);
+        File candidate = new File(dir, fileName);
+        try {
+            File canonicalDir = dir.getCanonicalFile();
+            File canonicalCandidate = candidate.getCanonicalFile();
+            if (!canonicalDir.equals(canonicalCandidate.getParentFile()) || !canonicalCandidate.isFile()) {
+                return;
+            }
+            UpdateInstaller.protectFile(canonicalCandidate);
+            pendingInstallFile = canonicalCandidate;
+            pendingInstallSha256 = sha256.trim().toLowerCase(Locale.ROOT);
+            pendingInstallReleaseUrl = UpdateChecker.isTrustedGitHubRepoUrl(releaseUrl)
+                    ? releaseUrl : UpdateChecker.RELEASES_URL;
+            pendingInstallNeedsReverify = true;
+            pendingInstallState = restoredState;
+        } catch (IOException ignored) { }
     }
 
     private void showThirdPartyNoticesPicker() {
@@ -629,7 +1132,8 @@ public class AboutActivity extends AppCompatActivity {
             String releaseUrl = state.getString(STATE_RELEASE_URL, UpdateChecker.RELEASES_URL);
             String apkUrl = state.getString(STATE_APK_URL);
             long apkSize = state.getLong(STATE_APK_SIZE, -1L);
-            release = new UpdateChecker.ReleaseInfo(tagName, title, notes, releaseUrl, apkUrl, apkSize);
+            String apkSha256 = state.getString(STATE_APK_SHA256);
+            release = new UpdateChecker.ReleaseInfo(tagName, title, notes, releaseUrl, apkUrl, apkSize, apkSha256);
         }
         if ((status == UpdateChecker.Status.UPDATE_AVAILABLE
                 || status == UpdateChecker.Status.UP_TO_DATE
