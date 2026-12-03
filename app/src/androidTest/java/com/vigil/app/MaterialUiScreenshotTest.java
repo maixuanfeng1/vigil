@@ -68,6 +68,40 @@ public class MaterialUiScreenshotTest {
                 assertEquals("Bottom navigation must not be clipped vertically", nav.getHeight(), visible.height());
             });
             saveScreenshot(instrumentation, context, name);
+            instrumentation.runOnMainSync(() -> {
+                activity.selectTab(R.id.nav_settings);
+                activity.showShizukuNotInstalledDialog();
+            });
+            instrumentation.waitForIdleSync();
+            SystemClock.sleep(250);
+            instrumentation.runOnMainSync(() -> {
+                androidx.appcompat.app.AlertDialog dialog = activity.activeShizukuMissingDialog;
+                assertNotNull("Compact missing-Shizuku dialog must be shown", dialog);
+                assertTrue("Compact missing-Shizuku dialog must be visible", dialog.isShowing());
+                int[] buttonIds = {
+                        android.content.DialogInterface.BUTTON_POSITIVE,
+                        android.content.DialogInterface.BUTTON_NEUTRAL,
+                        android.content.DialogInterface.BUTTON_NEGATIVE
+                };
+                for (int buttonId : buttonIds) {
+                    android.widget.Button btn = dialog.getButton(buttonId);
+                    assertNotNull("Dialog button must exist: " + buttonId, btn);
+                    assertTrue("Dialog button must be shown: " + buttonId, btn.isShown());
+                    android.graphics.Rect visible = new android.graphics.Rect();
+                    assertTrue("Dialog button must be visible on screen: " + buttonId, btn.getGlobalVisibleRect(visible));
+                    assertEquals("Dialog button must not be clipped horizontally: " + buttonId, btn.getWidth(), visible.width());
+                    assertEquals("Dialog button must not be clipped vertically: " + buttonId, btn.getHeight(), visible.height());
+                    android.text.Layout layout = btn.getLayout();
+                    if (layout != null) {
+                        for (int line = 0; line < layout.getLineCount(); line++) {
+                            assertEquals("Dialog button text must not ellipsize: " + buttonId, 0, layout.getEllipsisCount(line));
+                        }
+                    }
+                }
+                dialog.dismiss();
+                activity.selectTab(R.id.nav_connection);
+            });
+            instrumentation.waitForIdleSync();
             ChooseAppsActivity compactPicker = (ChooseAppsActivity) instrumentation.startActivitySync(
                     new Intent(context, ChooseAppsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             PushDashboardTest.awaitPickerCatalog(compactPicker);

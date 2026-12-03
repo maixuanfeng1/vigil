@@ -1,5 +1,6 @@
 package com.vigil.app;
 
+import java.util.Locale;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -71,5 +72,26 @@ public class DiagnosticGrantTargetTest {
             DiagnosticGrantTarget.adbGrantCommands(-1, 37);
             fail("Accepted negative user ID");
         } catch (IllegalArgumentException expected) { }
+    }
+    @Test public void shizukuDownloadUrlFollowsLocaleScriptAndRegion() {
+        String expectedEn = "https://shizuku.rikka.app/download/";
+        String expectedZhHans = "https://shizuku.rikka.app/zh-hans/download/";
+        String expectedZhHant = "https://shizuku.rikka.app/zh-hant/download/";
+        assertEquals(expectedEn, DiagnosticGrantTarget.shizukuDownloadUrl(null));
+        assertEquals(expectedEn, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.US));
+        assertEquals(expectedEn, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.JAPAN));
+        assertEquals(expectedZhHans, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.CHINESE));
+        assertEquals(expectedZhHans, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.SIMPLIFIED_CHINESE));
+        assertEquals(expectedZhHans, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-Hans")));
+        assertEquals(expectedZhHans, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-SG")));
+        assertEquals(expectedZhHans, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-Hans-TW")));
+        assertEquals(expectedZhHant, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.TRADITIONAL_CHINESE));
+        assertEquals(expectedZhHant, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-Hant")));
+        assertEquals(expectedZhHant, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-HK")));
+        assertEquals(expectedZhHant, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-MO")));
+        assertEquals(expectedZhHant, DiagnosticGrantTarget.shizukuDownloadUrl(Locale.forLanguageTag("zh-Hant-CN")));
+        assertTrue(UpdateChecker.isSafeExternalHttpsUrl(expectedEn));
+        assertTrue(UpdateChecker.isSafeExternalHttpsUrl(expectedZhHans));
+        assertTrue(UpdateChecker.isSafeExternalHttpsUrl(expectedZhHant));
     }
 }
