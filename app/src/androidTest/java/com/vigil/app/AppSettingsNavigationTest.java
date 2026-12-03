@@ -1,7 +1,6 @@
 package com.vigil.app;
 
 import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.provider.Settings;
