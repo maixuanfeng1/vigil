@@ -163,8 +163,22 @@
     <string name="about_update_dialog_versions">Current: v%1$s → Latest: %2$s</string>
     <string name="about_update_dialog_apk_size">APK size: %1$s</string>
     <string name="about_update_no_notes">Open the release page for details.</string>
-    <string name="about_update_download_apk">Download APK</string>
+    <string name="about_update_download_apk">Install update</string>
     <string name="about_update_open_release">Open release</string>
+    <string name="about_update_downloading_title">Downloading %1$s</string>
+    <string name="about_update_downloading">Downloading update package…</string>
+    <string name="about_update_downloading_progress">Downloading… %1$d%% (%2$s / %3$s)</string>
+    <string name="about_update_downloading_bytes">Downloaded %1$s…</string>
+    <string name="about_update_verifying">Verifying package signature and integrity…</string>
+    <string name="about_update_download_failed_title">Update download failed</string>
+    <string name="about_update_download_failed">Could not download the update package. Check your network and retry, or open the release page.</string>
+    <string name="about_update_verify_failed">The downloaded package failed integrity or signature verification and was discarded. Open the release page to verify manually.</string>
+    <string name="about_update_retry">Retry</string>
+    <string name="about_update_install_permission_title">Allow app installs</string>
+    <string name="about_update_install_permission_message">Allow Vigil to install updates in system settings. Return here afterward to continue installing the verified package.</string>
+    <string name="about_update_open_install_settings">Open settings</string>
+    <string name="about_update_install_failed_title">Could not start installer</string>
+    <string name="about_update_install_failed">Could not open the system installer.</string>
     <string name="about_section_project">Project &amp; support</string>
     <string name="about_repo_title">GitHub repository</string>
     <string name="about_repo_summary">github.com/maixuanfeng1/vigil</string>
@@ -198,6 +212,6 @@
     <string name="about_upstream_summary">Based on ReedGAOOO/FCMGuard-HyperOS</string>
     <string name="about_privacy_title">Privacy &amp; operating boundaries</string>
     <string name="about_privacy_summary">Strictly read-only, zero background services, no telemetry</string>
-    <string name="about_privacy_body">Vigil is a strictly read-only diagnostic tool with zero background services, no persistent notifications, and no telemetry or analytics.\n\nDiagnostic observations stay local on your device. Vigil probes mtalk.google.com only on foreground network changes or when you tap Check now / Try heartbeat, and contacts the GitHub Releases API only when you tap Check for updates.</string>
+    <string name="about_privacy_body">Vigil is a strictly read-only diagnostic tool with zero background services, no persistent notifications, and no telemetry or analytics.\n\nDiagnostic observations stay local on your device. Vigil probes mtalk.google.com only on foreground network changes or when you tap Check now / Try heartbeat, and contacts GitHub Releases only when you tap Check for updates or Install update.</string>
     <string name="about_close_action">Close</string>
 </resources>

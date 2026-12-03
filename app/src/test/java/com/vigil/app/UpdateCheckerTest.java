@@ -120,7 +120,52 @@ public class UpdateCheckerTest {
         assertEquals("https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk",
                 result.release.apkDownloadUrl);
         assertEquals(1820400L, result.release.apkSizeBytes);
+        assertNull(result.release.apkSha256);
         assertEquals("## 更新内容\n- 新增关于页面", result.release.notes);
+    }
+
+    @Test public void parseLatestReleaseResolvesAssetDigestAndRejectsConflictingChecksums() {
+        String digestA = "77906bda51cfa42ed60936ce964bf8933b13bf6b93f6ad4fb57639de08911e68";
+        String digestB = "1111111111111111111111111111111111111111111111111111111111111111";
+
+        String withAssetDigest = "{"
+                + "\"tag_name\": \"v3.9.0\","
+                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
+                + "\"body\": \"Notes\\n" + digestA + "  Vigil.apk\","
+                + "\"assets\": [{\"name\": \"Vigil.apk\", \"size\": 1820400, "
+                + "\"digest\": \"sha256:" + digestA + "\", "
+                + "\"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
+                + "}";
+        UpdateChecker.Result matched = UpdateChecker.parseLatestRelease(withAssetDigest, "3.8.1");
+        assertEquals(digestA, matched.release.apkSha256);
+        assertTrue(UpdateInstaller.canDownloadInApp(matched.release));
+
+        // Checksum past the 8,000-char display truncation limit is still parsed from raw body.
+        StringBuilder longBody = new StringBuilder();
+        for (int i = 0; i < 9000; i++) longBody.append('a');
+        longBody.append("\\n").append(digestA).append("  Vigil.apk");
+        String longNotesJson = "{"
+                + "\"tag_name\": \"v3.9.0\","
+                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
+                + "\"body\": \"" + longBody + "\","
+                + "\"assets\": [{\"name\": \"Vigil.apk\", \"size\": 1820400, "
+                + "\"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
+                + "}";
+        UpdateChecker.Result fromRawBody = UpdateChecker.parseLatestRelease(longNotesJson, "3.8.1");
+        assertEquals(digestA, fromRawBody.release.apkSha256);
+
+        // Conflicting asset digest vs body checksum disables in-app download.
+        String conflictJson = "{"
+                + "\"tag_name\": \"v3.9.0\","
+                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
+                + "\"body\": \"" + digestB + "  Vigil.apk\","
+                + "\"assets\": [{\"name\": \"Vigil.apk\", \"size\": 1820400, "
+                + "\"digest\": \"sha256:" + digestA + "\", "
+                + "\"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
+                + "}";
+        UpdateChecker.Result conflict = UpdateChecker.parseLatestRelease(conflictJson, "3.8.1");
+        assertNull(conflict.release.apkSha256);
+        assertFalse(UpdateInstaller.canDownloadInApp(conflict.release));
     }
 
     @Test public void parseLatestReleaseHandlesUpToDateAheadAndApkFallback() {

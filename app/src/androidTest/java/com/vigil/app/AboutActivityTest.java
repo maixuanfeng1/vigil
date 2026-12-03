@@ -28,9 +28,16 @@ import androidx.core.content.IntentCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.google.android.material.appbar.MaterialToolbar;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -44,6 +51,7 @@ public class AboutActivityTest {
 
     @After
     public void tearDown() {
+        AboutActivity.canRequestInstallsOverrideForTest = null;
         if (aboutActivity != null) {
             AboutActivity target = aboutActivity;
             aboutActivity = null;
@@ -282,6 +290,7 @@ public class AboutActivityTest {
         };
         instrumentation.addMonitor(monitor);
         try {
+            String sampleSha = "77906bda51cfa42ed60936ce964bf8933b13bf6b93f6ad4fb57639de08911e68";
             UpdateChecker.ReleaseInfo noApkRelease = new UpdateChecker.ReleaseInfo(
                     "v9.1.0",
                     "Vigil v9.1.0",
@@ -289,13 +298,22 @@ public class AboutActivityTest {
                     "https://github.com/maixuanfeng1/vigil/releases/tag/v9.1.0",
                     null,
                     -1L);
+            UpdateChecker.ReleaseInfo missingDigestRelease = new UpdateChecker.ReleaseInfo(
+                    "v9.1.5",
+                    "Vigil v9.1.5",
+                    "Missing checksum falls back to release page.",
+                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.1.5",
+                    "https://github.com/maixuanfeng1/vigil/releases/download/v9.1.5/Vigil.apk",
+                    1800000L,
+                    null);
             UpdateChecker.ReleaseInfo withApkRelease = new UpdateChecker.ReleaseInfo(
                     "v9.2.0",
                     "Vigil v9.2.0",
                     "Fix push checks and add new release notes.",
                     "https://github.com/maixuanfeng1/vigil/releases/tag/v9.2.0",
                     "https://github.com/maixuanfeng1/vigil/releases/download/v9.2.0/Vigil.apk",
-                    1800000L);
+                    1800000L,
+                    sampleSha);
 
             instrumentation.runOnMainSync(() -> {
                 TextView status = about.ui(R.id.updateStatusText);
@@ -343,6 +361,17 @@ public class AboutActivityTest {
             assertEquals(noApkRelease.releaseUrl, viewed.get(0).getDataString());
 
             instrumentation.runOnMainSync(() -> {
+                about.renderUpdateResult(new UpdateChecker.Result(UpdateChecker.Status.UPDATE_AVAILABLE, missingDigestRelease), true);
+                assertNotNull(about.activeUpdateDialog);
+                assertTrue(about.activeUpdateDialog.isShowing());
+                assertEquals("Release without SHA-256 digest must fall back to Open release",
+                        context.getString(R.string.about_update_open_release),
+                        about.activeUpdateDialog.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+                about.activeUpdateDialog.dismiss();
+            });
+            instrumentation.waitForIdleSync();
+
+            instrumentation.runOnMainSync(() -> {
                 about.renderUpdateResult(new UpdateChecker.Result(UpdateChecker.Status.UPDATE_AVAILABLE, withApkRelease), true);
                 assertNotNull(about.activeUpdateDialog);
                 assertTrue(about.activeUpdateDialog.isShowing());
@@ -353,21 +382,19 @@ public class AboutActivityTest {
                         about.activeUpdateDialog.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
                 assertEquals(context.getString(R.string.about_update_open_release),
                         about.activeUpdateDialog.getButton(DialogInterface.BUTTON_NEUTRAL).getText().toString());
-                about.activeUpdateDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+                about.activeUpdateDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
             });
             instrumentation.waitForIdleSync();
             assertEquals(2, viewed.size());
-            assertEquals(withApkRelease.apkDownloadUrl, viewed.get(1).getDataString());
+            assertEquals(withApkRelease.releaseUrl, viewed.get(1).getDataString());
 
             instrumentation.runOnMainSync(() -> {
                 about.ui(R.id.viewUpdateDetailsBtn).performClick();
                 assertNotNull(about.activeUpdateDialog);
                 assertTrue(about.activeUpdateDialog.isShowing());
-                about.activeUpdateDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
+                about.activeUpdateDialog.dismiss();
             });
             instrumentation.waitForIdleSync();
-            assertEquals(3, viewed.size());
-            assertEquals(withApkRelease.releaseUrl, viewed.get(2).getDataString());
 
             Instrumentation.ActivityMonitor recreateMonitor = instrumentation.addMonitor(
                     AboutActivity.class.getName(), null, false);
@@ -464,7 +491,8 @@ public class AboutActivityTest {
                     longMarkdown.toString(),
                     "https://github.com/maixuanfeng1/vigil/releases/tag/v9.3.0",
                     "https://github.com/maixuanfeng1/vigil/releases/download/v9.3.0/Vigil.apk",
-                    1887436L);
+                    1887436L,
+                    "1222758827b34b4f7bbbe1a8d5502b4a801daaa32c5c6de5680bf6a232bced95");
 
             instrumentation.runOnMainSync(() -> about.renderUpdateResult(
                     new UpdateChecker.Result(UpdateChecker.Status.UPDATE_AVAILABLE, markdownRelease), true));
@@ -534,12 +562,230 @@ public class AboutActivityTest {
         }
     }
 
+    @Test
+    public void inAppUpdateDownloadGuidesPermissionHandlesFailureCancelAndLaunchesInstaller() throws Exception {
+        // Real on-device archive signature verification check against this running APK.
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        String sourceApkPath = context.getApplicationInfo().sourceDir;
+        android.content.pm.PackageInfo installedInfo = UpdateInstaller.getInstalledPackageInfoWithSigners(pm, context.getPackageName());
+        android.content.pm.PackageInfo archiveInfo = UpdateInstaller.getArchivePackageInfoWithSigners(pm, sourceApkPath);
+        assertNotNull("Archive PackageInfo must parse on device", archiveInfo);
+        java.util.Set<String> installedSigners = UpdateInstaller.extractSignerSha256Set(installedInfo);
+        java.util.Set<String> archiveSigners = UpdateInstaller.extractSignerSha256Set(archiveInfo);
+        assertFalse("Installed signers must be non-empty", installedSigners.isEmpty());
+        assertEquals("Archive signers must match installed APK signers", installedSigners, archiveSigners);
+        long installedCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installedInfo);
+        long archiveCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(archiveInfo);
+        assertFalse("Same version APK must be rejected as update",
+                UpdateInstaller.verifyApkPackageMetadata(context, new File(sourceApkPath)));
+        assertTrue("Higher version with identical archive signers must be accepted",
+                UpdateInstaller.isValidUpdateMetadata(context.getPackageName(), installedCode - 1L,
+                        installedSigners, archiveInfo.packageName, archiveCode, archiveSigners));
+
+        AboutActivity about = launchAbout();
+        File updatesDir = UpdateInstaller.updatesDir(context);
+        assertTrue(updatesDir.exists() || updatesDir.mkdirs());
+        File stagedApk = new File(updatesDir, "Vigil-v9.4.0-test.apk");
+        byte[] fakePayload = "fake-apk-bytes".getBytes(StandardCharsets.UTF_8);
+        try (FileOutputStream out = new FileOutputStream(stagedApk)) {
+            out.write(fakePayload);
+        }
+        String stagedSha = "8c5d99923892d65d505e4f58f48c014cb6cf136021db1108583804e18b4739a8";
+        assertFalse("Non-APK file must fail package verification",
+                UpdateInstaller.verifyApkPackageMetadata(context, stagedApk));
+
+        List<Intent> intercepted = new ArrayList<>();
+        Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
+            @Override
+            public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                String action = intent.getAction();
+                if (Intent.ACTION_VIEW.equals(action)
+                        || Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES.equals(action)) {
+                    intercepted.add(new Intent(intent));
+                    return new Instrumentation.ActivityResult(0, null);
+                }
+                return null;
+            }
+        };
+        instrumentation.addMonitor(monitor);
+        try {
+            UpdateChecker.ReleaseInfo release = new UpdateChecker.ReleaseInfo(
+                    "v9.4.0",
+                    "Vigil v9.4.0",
+                    "In-app updater test release.",
+                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.4.0",
+                    "https://github.com/maixuanfeng1/vigil/releases/download/v9.4.0/Vigil.apk",
+                    1800000L,
+                    stagedSha);
+
+            // 1. Download succeeds, permission initially denied -> settings prompt -> recreate preserves prompt -> resume installs via explicit system installer.
+            instrumentation.runOnMainSync(() -> {
+                AboutActivity.canRequestInstallsOverrideForTest = Boolean.FALSE;
+                about.updateDownloader = (app, info, listener, cancel) -> {
+                    listener.onProgress(900_000L, 1_800_000L);
+                    listener.onVerifying();
+                    UpdateInstaller.protectFile(stagedApk);
+                    return UpdateInstaller.DownloadResult.success(stagedApk, stagedSha, fakePayload.length);
+                };
+                about.renderUpdateResult(new UpdateChecker.Result(UpdateChecker.Status.UPDATE_AVAILABLE, release), true);
+                about.activeUpdateDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            });
+            awaitDialogLaidOut(() -> about.activeInstallPermissionDialog,
+                    DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEUTRAL, DialogInterface.BUTTON_NEGATIVE);
+            instrumentation.runOnMainSync(() -> {
+                assertNull("Download dialog should dismiss after completion", about.activeDownloadDialog);
+                assertDialogButtonsUnclipped(about.activeInstallPermissionDialog);
+                about.activeInstallPermissionDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            });
+            instrumentation.waitForIdleSync();
+            assertEquals(1, intercepted.size());
+            assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, intercepted.get(0).getAction());
+            assertEquals("package:" + context.getPackageName(), intercepted.get(0).getDataString());
+
+            // Returning without granting still re-presents the permission guidance instead of dropping silently.
+            instrumentation.runOnMainSync(() -> {
+                instrumentation.callActivityOnPause(about);
+                instrumentation.callActivityOnResume(about);
+            });
+            awaitDialogLaidOut(() -> about.activeInstallPermissionDialog,
+                    DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEUTRAL, DialogInterface.BUTTON_NEGATIVE);
+
+            // Recreating while permission is pending preserves the pending install prompt across configuration change.
+            Instrumentation.ActivityMonitor recreateMonitor = instrumentation.addMonitor(
+                    AboutActivity.class.getName(), null, false);
+            try {
+                instrumentation.runOnMainSync(about::recreate);
+                Activity recreated = instrumentation.waitForMonitorWithTimeout(recreateMonitor, 10000);
+                assertTrue("Recreated AboutActivity did not resume", recreated instanceof AboutActivity);
+                aboutActivity = (AboutActivity) recreated;
+            } finally {
+                instrumentation.removeMonitor(recreateMonitor);
+            }
+            AboutActivity liveAbout = aboutActivity;
+            awaitDialogLaidOut(() -> liveAbout.activeInstallPermissionDialog,
+                    DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEUTRAL, DialogInterface.BUTTON_NEGATIVE);
+            instrumentation.runOnMainSync(() -> {
+                AboutActivity.canRequestInstallsOverrideForTest = Boolean.TRUE;
+                liveAbout.updateVerifier = (app, file, expectedSha) ->
+                        stagedApk.getName().equals(file.getName()) && stagedSha.equals(expectedSha);
+                instrumentation.callActivityOnPause(liveAbout);
+                instrumentation.callActivityOnResume(liveAbout);
+            });
+            awaitCondition(() -> intercepted.size() >= 2);
+            Intent installIntent = intercepted.get(1);
+            assertEquals(Intent.ACTION_VIEW, installIntent.getAction());
+            assertEquals(UpdateInstaller.APK_MIME_TYPE, installIntent.getType());
+            assertNotNull("Installer intent must explicitly target a system package installer", installIntent.getComponent());
+            assertTrue((installIntent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+            assertNotNull(installIntent.getData());
+            assertEquals("content", installIntent.getData().getScheme());
+            assertEquals(context.getPackageName() + UpdateInstaller.FILE_PROVIDER_SUFFIX,
+                    installIntent.getData().getAuthority());
+
+            // 2. Verification failure shows dedicated error dialog with release page fallback.
+            instrumentation.runOnMainSync(() -> {
+                liveAbout.updateDownloader = (app, info, listener, cancel) ->
+                        UpdateInstaller.DownloadResult.failure(UpdateInstaller.DownloadStatus.VERIFY_FAILED);
+                liveAbout.startApkDownload(release);
+            });
+            awaitDialogLaidOut(() -> liveAbout.activeDownloadErrorDialog,
+                    DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEUTRAL, DialogInterface.BUTTON_NEGATIVE);
+            instrumentation.runOnMainSync(() -> {
+                TextView msg = liveAbout.activeDownloadErrorDialog.findViewById(android.R.id.message);
+                assertNotNull(msg);
+                assertEquals(context.getString(R.string.about_update_verify_failed), msg.getText().toString());
+                assertDialogButtonsUnclipped(liveAbout.activeDownloadErrorDialog);
+                liveAbout.activeDownloadErrorDialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
+            });
+            instrumentation.waitForIdleSync();
+            assertEquals(3, intercepted.size());
+            assertEquals(release.releaseUrl, intercepted.get(2).getDataString());
+
+            // 3. Backgrounding (onStop) cancels an in-flight download cleanly without showing errors.
+            CountDownLatch started = new CountDownLatch(1);
+            CountDownLatch observedCancel = new CountDownLatch(1);
+            AtomicBoolean sawCancel = new AtomicBoolean(false);
+            instrumentation.runOnMainSync(() -> {
+                liveAbout.updateDownloader = (app, info, listener, cancel) -> {
+                    started.countDown();
+                    long deadline = android.os.SystemClock.elapsedRealtime() + 5000L;
+                    while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                        if (cancel.isCancelled()) {
+                            sawCancel.set(true);
+                            observedCancel.countDown();
+                            return UpdateInstaller.DownloadResult.failure(UpdateInstaller.DownloadStatus.CANCELLED);
+                        }
+                        android.os.SystemClock.sleep(15L);
+                    }
+                    return UpdateInstaller.DownloadResult.failure(UpdateInstaller.DownloadStatus.DOWNLOAD_FAILED);
+                };
+                liveAbout.startApkDownload(release);
+            });
+            assertTrue("Download task should start", started.await(5, TimeUnit.SECONDS));
+            instrumentation.runOnMainSync(() -> {
+                assertNotNull(liveAbout.activeDownloadDialog);
+                assertTrue(liveAbout.activeDownloadDialog.isShowing());
+                instrumentation.callActivityOnPause(liveAbout);
+                instrumentation.callActivityOnStop(liveAbout);
+            });
+            assertTrue("Stopping the activity should cancel in-flight download", observedCancel.await(5, TimeUnit.SECONDS));
+            assertTrue(sawCancel.get());
+            instrumentation.runOnMainSync(() -> {
+                instrumentation.callActivityOnStart(liveAbout);
+                instrumentation.callActivityOnResume(liveAbout);
+            });
+            instrumentation.waitForIdleSync();
+            instrumentation.runOnMainSync(() -> {
+                assertNull(liveAbout.activeDownloadDialog);
+                assertNull("Stopping an active download should not display an error dialog", liveAbout.activeDownloadErrorDialog);
+            });
+        } finally {
+            instrumentation.removeMonitor(monitor);
+            UpdateInstaller.releaseAndDeleteFile(stagedApk);
+        }
+    }
+
+    private void awaitDialogLaidOut(java.util.concurrent.Callable<androidx.appcompat.app.AlertDialog> supplier,
+            int... buttonIds) throws Exception {
+        awaitCondition(() -> {
+            androidx.appcompat.app.AlertDialog dialog = supplier.call();
+            if (dialog == null || !dialog.isShowing()) return false;
+            for (int id : buttonIds) {
+                Button button = dialog.getButton(id);
+                if (button == null || !button.isShown() || button.getWidth() <= 0 || button.getHeight() <= 0) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
+    private void awaitCondition(java.util.concurrent.Callable<Boolean> condition) throws Exception {
+        long deadline = android.os.SystemClock.elapsedRealtime() + 5000L;
+        AtomicReference<Boolean> matched = new AtomicReference<>(false);
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            instrumentation.waitForIdleSync();
+            instrumentation.runOnMainSync(() -> {
+                try {
+                    matched.set(Boolean.TRUE.equals(condition.call()));
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
+            if (Boolean.TRUE.equals(matched.get())) return;
+            android.os.SystemClock.sleep(20L);
+        }
+        assertTrue("Condition did not become true within timeout", Boolean.TRUE.equals(matched.get()));
+    }
+
     private static void assertDialogButtonsUnclipped(androidx.appcompat.app.AlertDialog dialog) {
-        int[] buttonIds = {
+        assertDialogButtonsUnclipped(dialog,
                 DialogInterface.BUTTON_POSITIVE,
                 DialogInterface.BUTTON_NEGATIVE,
-                DialogInterface.BUTTON_NEUTRAL
-        };
+                DialogInterface.BUTTON_NEUTRAL);
+    }
+
+    private static void assertDialogButtonsUnclipped(androidx.appcompat.app.AlertDialog dialog, int... buttonIds) {
         for (int id : buttonIds) {
             Button button = dialog.getButton(id);
             assertNotNull("Expected dialog button " + id, button);
