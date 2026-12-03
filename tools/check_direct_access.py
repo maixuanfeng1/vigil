@@ -2,12 +2,11 @@
 """Black-box checks of one-time grants in the actual minified, non-debuggable APK."""
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-from _smoke_common import dump_ui_nodes
+from _smoke_common import dump_ui_nodes, run_adb, tap_node, wait_until
 
 PACKAGE = 'com.vigil.app'
 COMPONENT = PACKAGE + '/.GuardTileService'
@@ -19,9 +18,7 @@ installed = False
 
 
 def adb(*args, timeout=30):
-    if args and args[0] == 'shell':
-        args = ('shell', shlex.join(args[1:]))
-    return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=timeout).strip()
+    return run_adb(*args, timeout=timeout)
 
 
 def log(message):
@@ -40,26 +37,18 @@ def nodes(retries=3):
 
 
 def wait_for(probe, description, timeout=60):
-    deadline = time.monotonic() + timeout
-    last_error = None
-    while time.monotonic() < deadline:
-        try:
-            if probe():
-                log(description + ': OK')
-                return
-            last_error = None
-        except (subprocess.SubprocessError, ET.ParseError, RuntimeError) as error:
-            last_error = error
-        time.sleep(1)
-    if last_error is not None:
-        raise AssertionError(f'{description} timed out (last error: {last_error})')
-    raise AssertionError(description + ' timed out')
+    wait_until(
+        probe,
+        description,
+        timeout=timeout,
+        interval=1,
+        on_success=lambda desc: log(desc + ': OK'),
+        ignore_errors=(subprocess.SubprocessError, ET.ParseError, RuntimeError),
+    )
 
 
 def tap(node):
-    bounds = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
-    assert len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1], node.attrib
-    adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+    tap_node(adb, node)
 
 
 def swipe_small():

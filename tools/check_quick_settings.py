@@ -2,9 +2,10 @@
 """Real SystemUI recovery smoke test, on disposable full Android emulator images."""
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import time
+
+from _smoke_common import run_adb, wait_until
 
 PACKAGE = 'com.vigil.app'
 COMPONENT = PACKAGE + '/.GuardTileService'
@@ -13,21 +14,17 @@ original_tiles = None
 
 
 def adb(*args):
-    if len(args) > 2 and args[0] == 'shell':
-        # adb forwards commands to a remote shell; custom tile specs contain ().
-        args = ('shell', shlex.join(args[1:]))
-    return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=25).strip()
+    return run_adb(*args, timeout=25)
 
 
 def wait_for(probe, description, timeout=30):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        value = probe()
-        if value:
-            lines.append(description + ': OK')
-            return value
-        time.sleep(0.3)
-    raise AssertionError(description + ' timed out')
+    return wait_until(
+        probe,
+        description,
+        timeout=timeout,
+        interval=0.3,
+        on_success=lambda desc: lines.append(desc + ': OK'),
+    )
 
 
 def no_foreground_service():
