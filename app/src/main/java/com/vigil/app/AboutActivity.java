@@ -1002,7 +1002,7 @@ public class AboutActivity extends AppCompatActivity {
         if (!(panelParent instanceof ScrollView)) return;
         ScrollView buttonPanel = (ScrollView) panelParent;
         final int baseMinHeight = buttonPanel.getMinimumHeight();
-        final int minContentPx = Math.round(112f * buttonPanel.getResources().getDisplayMetrics().density);
+        final int minContentPx = Math.round(88f * buttonPanel.getResources().getDisplayMetrics().density);
         final int[] adjustCount = {0};
         final ViewTreeObserver.OnPreDrawListener preDrawListener = new ViewTreeObserver.OnPreDrawListener() {
             @Override

@@ -163,7 +163,7 @@
     <string name="about_update_dialog_versions">Current: v%1$s → Latest: %2$s</string>
     <string name="about_update_dialog_apk_size">APK size: %1$s</string>
     <string name="about_update_no_notes">Open the release page for details.</string>
-    <string name="about_update_download_apk">Download &amp; install</string>
+    <string name="about_update_download_apk">Install update</string>
     <string name="about_update_open_release">Open release</string>
     <string name="about_update_downloading_title">Downloading %1$s</string>
     <string name="about_update_downloading">Downloading update package…</string>
@@ -212,6 +212,6 @@
     <string name="about_upstream_summary">Based on ReedGAOOO/FCMGuard-HyperOS</string>
     <string name="about_privacy_title">Privacy &amp; operating boundaries</string>
     <string name="about_privacy_summary">Strictly read-only, zero background services, no telemetry</string>
-    <string name="about_privacy_body">Vigil is a strictly read-only diagnostic tool with zero background services, no persistent notifications, and no telemetry or analytics.\n\nDiagnostic observations stay local on your device. Vigil probes mtalk.google.com only on foreground network changes or when you tap Check now / Try heartbeat, and contacts GitHub Releases only when you tap Check for updates or Download &amp; install.</string>
+    <string name="about_privacy_body">Vigil is a strictly read-only diagnostic tool with zero background services, no persistent notifications, and no telemetry or analytics.\n\nDiagnostic observations stay local on your device. Vigil probes mtalk.google.com only on foreground network changes or when you tap Check now / Try heartbeat, and contacts GitHub Releases only when you tap Check for updates or Install update.</string>
     <string name="about_close_action">Close</string>
 </resources>
