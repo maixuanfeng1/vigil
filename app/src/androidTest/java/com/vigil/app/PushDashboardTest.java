@@ -199,7 +199,21 @@ public class PushDashboardTest {
   boolean binderBefore = binderAliveField.getBoolean(null);
   in.runOnMainSync(() -> activity.selectTab(R.id.nav_settings));
   awaitViewShown(activity, R.id.shizukuGrantBtn);
+  List<Intent> viewed = new ArrayList<>();
+  Instrumentation.ActivityMonitor viewMonitor = new Instrumentation.ActivityMonitor() {
+   @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+    if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+     viewed.add(new Intent(intent));
+     return new Instrumentation.ActivityResult(0, null);
+    }
+    return null;
+   }
+  };
+  in.addMonitor(viewMonitor);
   try {
+   android.os.LocaleList locales = activity.getResources().getConfiguration().getLocales();
+   String expectedDownloadUrl = DiagnosticGrantTarget.shizukuDownloadUrl(
+       locales.isEmpty() ? Locale.getDefault() : locales.get(0));
    in.runOnMainSync(() -> {
     assertEquals(c.getString(R.string.direct_grant_missing_no_shizuku),
         ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
@@ -210,6 +224,21 @@ public class PushDashboardTest {
     TextView messageView = activity.activeShizukuMissingDialog.findViewById(android.R.id.message);
     assertNotNull(messageView);
     assertEquals(c.getString(R.string.shizuku_not_installed_message), messageView.getText().toString());
+    Button getShizukuButton = activity.activeShizukuMissingDialog.getButton(DialogInterface.BUTTON_NEUTRAL);
+    assertNotNull(getShizukuButton);
+    assertEquals(c.getString(R.string.shizuku_get_action), getShizukuButton.getText().toString());
+    getShizukuButton.performClick();
+   });
+   in.waitForIdleSync();
+   assertEquals("Neutral action should launch Shizuku download page once", 1, viewed.size());
+   assertEquals(expectedDownloadUrl, viewed.get(0).getDataString());
+   assertTrue(viewed.get(0).hasCategory(Intent.CATEGORY_BROWSABLE));
+   in.runOnMainSync(() -> {
+    assertNull("Missing-Shizuku dialog reference should clear after opening download page",
+        activity.activeShizukuMissingDialog);
+    activity.ui(R.id.shizukuGrantBtn).performClick();
+    assertNotNull(activity.activeShizukuMissingDialog);
+    assertTrue(activity.activeShizukuMissingDialog.isShowing());
     Button adbButton = activity.activeShizukuMissingDialog.getButton(DialogInterface.BUTTON_POSITIVE);
     assertNotNull(adbButton);
     assertEquals(c.getString(R.string.adb_grant_title), adbButton.getText().toString());
@@ -228,22 +257,27 @@ public class PushDashboardTest {
     activity.showShizukuNotInstalledDialog();
     assertNotNull(activity.activeShizukuMissingDialog);
     assertTrue(activity.activeShizukuMissingDialog.isShowing());
-    try {
-     binderAliveField.setBoolean(null, true);
-    } catch (IllegalAccessException e) {
-     throw new AssertionError(e);
-    }
-    activity.renderEnhanced(new EnhancedStatus.Snapshot(
-        EnhancedStatus.Access.DISABLED, EnhancedStatus.Result.NOT_CHECKED, 0, 0));
-    assertEquals(c.getString(R.string.direct_grant_missing),
-        ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
+    ShizukuBridge.onBinderReceived();
    });
-   in.waitForIdleSync();
+   long binderDeadline = android.os.SystemClock.elapsedRealtime() + 5000L;
+   AtomicReference<Boolean> dialogDismissedByListener = new AtomicReference<>(false);
+   AtomicReference<String> grantTextAfterBinder = new AtomicReference<>("");
+   do {
+    in.waitForIdleSync();
+    in.runOnMainSync(() -> {
+     dialogDismissedByListener.set(activity.activeShizukuMissingDialog == null);
+     grantTextAfterBinder.set(((TextView) activity.ui(R.id.directGrantText)).getText().toString());
+    });
+    if (Boolean.TRUE.equals(dialogDismissedByListener.get())
+        && c.getString(R.string.direct_grant_missing).equals(grantTextAfterBinder.get())) break;
+    android.os.SystemClock.sleep(20L);
+   } while (android.os.SystemClock.elapsedRealtime() < binderDeadline);
+   assertTrue("Stale missing-Shizuku dialog should dismiss via Shizuku binder listener",
+       Boolean.TRUE.equals(dialogDismissedByListener.get()));
+   assertEquals(c.getString(R.string.direct_grant_missing), grantTextAfterBinder.get());
    in.runOnMainSync(() -> {
-    assertNull("Stale missing-Shizuku dialog should dismiss once Shizuku binder arrives",
-        activity.activeShizukuMissingDialog);
+    ShizukuBridge.onBinderDead();
     try {
-     binderAliveField.setBoolean(null, false);
      installedField.setBoolean(activity, true);
     } catch (IllegalAccessException e) {
      throw new AssertionError(e);
@@ -254,6 +288,7 @@ public class PushDashboardTest {
         ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
    });
   } finally {
+   in.removeMonitor(viewMonitor);
    in.runOnMainSync(() -> {
     if (activity.activeShizukuMissingDialog != null) activity.activeShizukuMissingDialog.dismiss();
     if (activity.activeAdbGrantDialog != null) activity.activeAdbGrantDialog.dismiss();

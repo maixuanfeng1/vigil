@@ -26,6 +26,7 @@ public final class ShizukuBridge {
     private static boolean requestingPermission;
     private static boolean initialized;
     private static boolean automaticRebindUsed;
+    private static long binderEventGeneration;
     private static volatile boolean binderAlive;
     private static final Runnable BIND_TIMEOUT = () -> {
         binding = false;
@@ -61,16 +62,19 @@ public final class ShizukuBridge {
         args = new Shizuku.UserServiceArgs(new ComponentName(context, SettingsUserService.class))
                 .daemon(false).processNameSuffix("settings").debuggable(false)
                 .version(BuildConfig.VERSION_CODE);
-        Shizuku.addBinderReceivedListenerSticky(() -> MAIN.post(() -> {
-            binderAlive = true;
-            automaticRebindUsed = false;
-            connect();
-            changed();
-        }));
-        Shizuku.addBinderDeadListener(() -> MAIN.post(() -> {
-            binderAlive = false;
-            disconnected();
-        }));
+        Shizuku.addBinderReceivedListenerSticky(() -> MAIN.post(ShizukuBridge::onBinderReceived));
+        Shizuku.addBinderDeadListener(() -> MAIN.post(ShizukuBridge::onBinderDead));
+        final long expectedGeneration = binderEventGeneration;
+        Thread probe = new Thread(() -> {
+            boolean alive = isRunning();
+            MAIN.post(() -> {
+                if (binderEventGeneration == expectedGeneration && alive && !binderAlive) {
+                    onBinderReceived();
+                }
+            });
+        }, "shizuku-binder-probe");
+        probe.setDaemon(true);
+        probe.start();
         Shizuku.addRequestPermissionResultListener((requestCode, grantResult) -> {
             if (requestCode == REQUEST_CODE) MAIN.post(() -> {
                 requestingPermission = false;
@@ -82,6 +86,20 @@ public final class ShizukuBridge {
 
     public static void addListener(Runnable listener) { LISTENERS.add(listener); }
     private static void changed() { for (Runnable listener : LISTENERS) listener.run(); }
+
+    static void onBinderReceived() {
+        binderEventGeneration++;
+        binderAlive = true;
+        automaticRebindUsed = false;
+        connect();
+        changed();
+    }
+
+    static void onBinderDead() {
+        binderEventGeneration++;
+        binderAlive = false;
+        disconnected();
+    }
 
     private static void disconnected() {
         service = null;

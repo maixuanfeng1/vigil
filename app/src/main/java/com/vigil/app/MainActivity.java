@@ -4,11 +4,13 @@ import android.app.StatusBarManager;
 import android.content.*;
 import android.content.pm.*;
 import android.graphics.drawable.Icon;
+import android.net.Uri;
 import android.os.*;
 import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.*;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.*;
 import androidx.core.widget.NestedScrollView;
 import androidx.recyclerview.widget.*;
@@ -84,6 +86,14 @@ public class MainActivity extends AppCompatActivity {
     private final SharedPreferences.OnSharedPreferenceChangeListener tileSettingsListener = (preferences, key) -> {
         if (!isDestroyed() && (key == null || DiagnosticPreferences.QUICK_SETTINGS_TILE_ADDED.equals(key))) {
             renderTileSettings();
+        }
+    };
+    private boolean shizukuPackageReceiverRegistered;
+    private final BroadcastReceiver shizukuPackageReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (isDestroyed()) return;
+            shizukuInstalled = ShizukuBridge.isInstalled(MainActivity.this);
+            renderConnection();
         }
     };
 
@@ -271,12 +281,34 @@ public class MainActivity extends AppCompatActivity {
         super.onStart();
         PushRuntime.addForeground(this, stateListener);
         DiagnosticPreferences.prefs(this).registerOnSharedPreferenceChangeListener(tileSettingsListener);
+        registerShizukuPackageReceiver();
         renderTileSettings();
     }
     @Override protected void onStop() {
+        unregisterShizukuPackageReceiver();
         DiagnosticPreferences.prefs(this).unregisterOnSharedPreferenceChangeListener(tileSettingsListener);
         PushRuntime.remove(stateListener);
         super.onStop();
+    }
+    private void registerShizukuPackageReceiver() {
+        if (shizukuPackageReceiverRegistered) return;
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        filter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        filter.addDataScheme("package");
+        filter.addDataSchemeSpecificPart(ShizukuBridge.MANAGER_PACKAGE, PatternMatcher.PATTERN_LITERAL);
+        try {
+            ContextCompat.registerReceiver(this, shizukuPackageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+            shizukuPackageReceiverRegistered = true;
+        } catch (RuntimeException ignored) { }
+    }
+    private void unregisterShizukuPackageReceiver() {
+        if (!shizukuPackageReceiverRegistered) return;
+        shizukuPackageReceiverRegistered = false;
+        try {
+            unregisterReceiver(shizukuPackageReceiver);
+        } catch (IllegalArgumentException ignored) { }
     }
     @Override protected void onResume() {
         super.onResume();
@@ -535,6 +567,7 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.shizuku_not_installed_title)
                 .setMessage(R.string.shizuku_not_installed_message)
                 .setPositiveButton(R.string.adb_grant_title, (d, which) -> showAdbGrantDialog())
+                .setNeutralButton(R.string.shizuku_get_action, (d, which) -> openShizukuDownloadPage())
                 .setNegativeButton(R.string.about_close_action, null)
                 .create();
         dialog.setOnDismissListener(d -> {
@@ -542,6 +575,22 @@ public class MainActivity extends AppCompatActivity {
         });
         activeShizukuMissingDialog = dialog;
         dialog.show();
+    }
+    private void openShizukuDownloadPage() {
+        LocaleList locales = getResources().getConfiguration().getLocales();
+        Locale locale = locales.isEmpty() ? Locale.getDefault() : locales.get(0);
+        String url = DiagnosticGrantTarget.shizukuDownloadUrl(locale);
+        if (!UpdateChecker.isSafeExternalHttpsUrl(url)) {
+            message(getString(R.string.page_missing));
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        try {
+            startActivity(intent);
+        } catch (RuntimeException ignored) {
+            message(getString(R.string.page_missing));
+        }
     }
     void showShizukuGrant() {
         if (grantingDiagnosticAccess || DirectGmsAccess.isReady(this)) return;

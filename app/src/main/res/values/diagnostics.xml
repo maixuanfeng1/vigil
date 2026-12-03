@@ -111,6 +111,7 @@
     <string name="shizuku_open_failed">Open Shizuku and start its service</string>
     <string name="shizuku_not_installed_title">Shizuku not detected</string>
     <string name="shizuku_not_installed_message">Shizuku wasn’t detected for this user. Grant diagnostic access once via ADB, or install and start Shizuku and try again.</string>
+    <string name="shizuku_get_action">Get Shizuku</string>
     <string name="shizuku_grant_title">Grant via Shizuku</string>
     <string name="shizuku_grant_done">App diagnostic access is ready</string>
     <string name="shizuku_grant_working">Granting access…</string>

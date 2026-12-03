@@ -110,6 +110,7 @@
     <string name="shizuku_open_failed">請開啟 Shizuku 並啟動服務</string>
     <string name="shizuku_not_installed_title">未偵測到 Shizuku</string>
     <string name="shizuku_not_installed_message">目前使用者下未偵測到 Shizuku。可直接透過電腦 ADB 完成一次性診斷授權，或安裝並啟動 Shizuku 後再試。</string>
+    <string name="shizuku_get_action">取得 Shizuku</string>
     <string name="shizuku_grant_title">透過 Shizuku 授權</string>
     <string name="shizuku_grant_done">獨立診斷權限已就緒</string>
     <string name="shizuku_grant_working">授權中…</string>

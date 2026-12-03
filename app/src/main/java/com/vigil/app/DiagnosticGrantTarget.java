@@ -1,10 +1,15 @@
 package com.vigil.app;
 
+import java.util.Locale;
+
 /** A one-time grant can target only this package in its actual Binder caller's profile. */
 final class DiagnosticGrantTarget {
     static final String RESTRICTED_SETTINGS_OP = "ACCESS_RESTRICTED_SETTINGS";
     static final String RESTRICTED_SETTINGS_OPSTR = "android:access_restricted_settings";
     static final String USAGE_STATS_OP = "GET_USAGE_STATS";
+    static final String SHIZUKU_DOWNLOAD_URL_EN = "https://shizuku.rikka.app/download/";
+    static final String SHIZUKU_DOWNLOAD_URL_ZH_HANS = "https://shizuku.rikka.app/zh-hans/download/";
+    static final String SHIZUKU_DOWNLOAD_URL_ZH_HANT = "https://shizuku.rikka.app/zh-hant/download/";
     private static final int APP_OP_MODE_IGNORED = 1;
     private static final int APP_OP_MODE_ERRORED = 2;
 
@@ -64,6 +69,20 @@ final class DiagnosticGrantTarget {
 
     static boolean isRestrictedSettingsModeDenied(int sdkInt, int mode) {
         return sdkInt >= 33 && (mode == APP_OP_MODE_IGNORED || mode == APP_OP_MODE_ERRORED);
+    }
+
+    static String shizukuDownloadUrl(Locale locale) {
+        if (locale == null || !"zh".equalsIgnoreCase(locale.getLanguage())) {
+            return SHIZUKU_DOWNLOAD_URL_EN;
+        }
+        String script = locale.getScript();
+        if ("Hant".equalsIgnoreCase(script)) return SHIZUKU_DOWNLOAD_URL_ZH_HANT;
+        if ("Hans".equalsIgnoreCase(script)) return SHIZUKU_DOWNLOAD_URL_ZH_HANS;
+        String country = locale.getCountry();
+        if ("TW".equalsIgnoreCase(country) || "HK".equalsIgnoreCase(country) || "MO".equalsIgnoreCase(country)) {
+            return SHIZUKU_DOWNLOAD_URL_ZH_HANT;
+        }
+        return SHIZUKU_DOWNLOAD_URL_ZH_HANS;
     }
     private DiagnosticGrantTarget() { }
 }
