@@ -5,18 +5,8 @@ import android.app.Application;
 public final class GuardApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
-        DiagnosticPreferences.removeLegacyManualRecords(this);
-        // Clear any leftover legacy backup-check preference, interrupted setup state, or retired observe toggle.
-        DiagnosticPreferences.retireUnneededShizuku(this);
-        DiagnosticPreferences.retireLegacyObserve(this);
-        LocaleHelper.followSystem(this);
         ShizukuBridge.initialize(this);
-        // Upgrades retire the old whitelist-repair service and its notification.
-        getSystemService(android.app.NotificationManager.class).cancel(426);
-        ShizukuBridge.addListener(() -> {
-            EnhancedRuntime.helperChanged(this);
-            PushRuntime.refresh(this);
-        });
+        ShizukuBridge.addListener(PushRuntime::signal);
         // Usage-access revocation must retire direct evidence; readiness is also rechecked on every read.
         try {
             getSystemService(android.app.AppOpsManager.class).startWatchingMode(

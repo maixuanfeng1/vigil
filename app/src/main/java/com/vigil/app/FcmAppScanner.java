@@ -8,7 +8,6 @@ import android.content.pm.ChangedPackages;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
-import android.os.Build;
 import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -63,15 +62,13 @@ public final class FcmAppScanner {
         long revision = REVISION.get();
         String locale = context.getResources().getConfiguration().getLocales().toLanguageTags();
         boolean readable = false;
-        if (Build.VERSION.SDK_INT >= 26) {
-            try {
-                ChangedPackages changed = context.getPackageManager().getChangedPackages(packageSequence);
-                if (changed == null && cached != null && cachedRevision == revision && locale.equals(cachedLocale) &&
-                        SystemClock.elapsedRealtime() - cachedAt < 300000L) return cached;
-                if (changed != null) packageSequence = changed.getSequenceNumber();
-                readable = true;
-            } catch (RuntimeException ignored) { }
-        }
+        try {
+            ChangedPackages changed = context.getPackageManager().getChangedPackages(packageSequence);
+            if (changed == null && cached != null && cachedRevision == revision && locale.equals(cachedLocale) &&
+                    SystemClock.elapsedRealtime() - cachedAt < 300000L) return cached;
+            if (changed != null) packageSequence = changed.getSequenceNumber();
+            readable = true;
+        } catch (RuntimeException ignored) { }
         List<AppEntry> found = Collections.unmodifiableList(discoverAll(context));
         cached = readable ? found : null;
         cachedRevision = revision; cachedLocale = locale; cachedAt = SystemClock.elapsedRealtime();
@@ -83,7 +80,7 @@ public final class FcmAppScanner {
         PackageManager pm = context.getPackageManager();
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         try {
-            for (ResolveInfo resolve : pm.queryIntentActivities(launcher, 0)) {
+            for (ResolveInfo resolve : pm.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0))) {
                 ActivityInfo info = resolve.activityInfo;
                 if (info == null || info.applicationInfo == null || result.containsKey(info.packageName) ||
                         info.packageName.equals(context.getPackageName()) || !info.applicationInfo.enabled) continue;
@@ -108,7 +105,7 @@ public final class FcmAppScanner {
 
     private static Map<String, AppEntry> discoverFcm(Context context) {
         PackageManager pm = context.getPackageManager();
-        int flags = PackageManager.MATCH_ALL;
+        PackageManager.ResolveInfoFlags flags = PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL);
 
         Set<String> packages = new LinkedHashSet<>();
 
@@ -147,7 +144,8 @@ public final class FcmAppScanner {
             }
 
             try {
-                ApplicationInfo appInfo = pm.getApplicationInfo(packageName, 0);
+                ApplicationInfo appInfo = pm.getApplicationInfo(
+                        packageName, PackageManager.ApplicationInfoFlags.of(0));
                 if (!appInfo.enabled) continue;
                 // Keep the list focused on user-facing apps that can actually be opened.
                 if (pm.getLaunchIntentForPackage(packageName) == null) continue;

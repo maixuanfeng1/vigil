@@ -30,7 +30,6 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -137,7 +136,6 @@ public class AboutActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        LocaleHelper.followSystem(this);
         String mode = ThemeHelper.getMode(this);
         getDelegate().setLocalNightMode(ThemeHelper.MODE_DARK.equals(mode) ? AppCompatDelegate.MODE_NIGHT_YES :
                 ThemeHelper.MODE_LIGHT.equals(mode) ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
@@ -384,7 +382,7 @@ public class AboutActivity extends AppCompatActivity {
         SpannableStringBuilder body = new SpannableStringBuilder();
         int variantColor = MaterialColors.getColor(
                 dialogContext, com.google.android.material.R.attr.colorOnSurfaceVariant,
-                ContextCompat.getColor(dialogContext, R.color.md_on_surface_variant));
+                dialogContext.getColor(R.color.md_on_surface_variant));
 
         int metaStart = body.length();
         body.append(getString(R.string.about_update_dialog_versions, BuildConfig.VERSION_NAME, release.tagName));

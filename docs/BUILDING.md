@@ -1,6 +1,6 @@
 # Building and signing
 
-Use JDK 21 (Java source level 17), Android SDK platform 37.2 and build-tools 37.0.0. The app uses AGP 9.5.1, target SDK 37 and minimum SDK 24. Use the checked-in Gradle wrapper for both development and release builds. It pins Gradle 9.9.1 and verifies the distribution SHA-256.
+Use JDK 21 (Java source level 17), Android SDK platform 37.2 and build-tools 37.0.0. The app uses AGP 9.5.1, target SDK 37 and minimum SDK 33. Use the checked-in Gradle wrapper for both development and release builds. It pins Gradle 9.9.1 and verifies the distribution SHA-256.
 
 ```sh
 sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
@@ -34,7 +34,7 @@ Bump both `versionCode` and `versionName` for each release. The workflow attache
 
 ### Upgrade compatibility
 
-The package name is `com.vigil.app`, signed with the repository's release certificate (`SHA-256: d4efcc7a346e2b717b6da7d0a1dd730864686b525bd1fa005dacda01729f604a`). Starting with `v1.0.0`, all official releases share this package name and certificate so in-place upgrades preserve app data and diagnostic grants.
+The package name is `com.vigil.app`, signed with the repository's release certificate (`SHA-256: d4efcc7a346e2b717b6da7d0a1dd730864686b525bd1fa005dacda01729f604a`). Starting with `v1.0.0`, all official releases share this package name and certificate so in-place upgrades on supported Android versions (Android 13 / API 33+) preserve app data and diagnostic grants. Devices running Android 12 or lower should remain on `v1.0.5`.
 
 ## Android 17 checks
 
@@ -58,7 +58,7 @@ Application and test compile/runtime/annotation-processor classpaths use strict 
 
 Review the resulting lock diff and run the Android 17 device checks before releasing. AGP device-test utility configurations remain managed by the pinned AGP; they are created lazily and are outside application dependency locking. This locks application dependencies resolved by those tasks; it is not a claim of byte-identical APKs or a lock of every SDK/AGP tool component. CI actions are pinned to the reviewed versions' commit SHAs, with the major version in comments. Update those SHAs deliberately after reviewing upstream changes, including any nested annotated tags. They will no longer float with major-version tags.
 
-Backup remains disabled. `backup_rules.xml` and `data_extraction_rules.xml` explicitly exclude cloud backup and device transfer, including device-protected storage. Selected apps and themes remain on the current installation; a new phone starts with default preferences and requires its own optional authorization.
+Backup remains disabled. `data_extraction_rules.xml` explicitly excludes cloud backup and device transfer, including device-protected storage. Selected apps and themes remain on the current installation; a new phone starts with default preferences and requires its own optional authorization.
 
 ## Minified-release validation
 

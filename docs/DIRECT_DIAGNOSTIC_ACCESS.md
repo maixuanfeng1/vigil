@@ -2,29 +2,29 @@
 
 Vigil 可以用应用自身的诊断权限读取自动连接状态。授予该权限后即可停止 Shizuku。普通诊断入口、关注应用和设置检查默认免授权。
 
-## 手机内通过 Shizuku 授权（3.4.0+）
+## 手机内通过 Shizuku 授权
 
-不需要电脑。先保持开发者选项和必要的调试开关开启，通过无线调试启动 Shizuku；回到 Vigil，进入「设置 → 诊断权限」，点击 **「通过 Shizuku 授权」**。应用会按需请求 Shizuku 授权并临时连接辅助进程，连接就绪后自动弹出 DUMP、PACKAGE_USAGE_STATS 和使用情况访问权限确认说明（取消或拒绝授权会自动释放临时状态）。无需寻找或开启旧的备用检查开关。
+不需要电脑。先保持开发者选项和必要的调试开关开启，通过无线调试启动 Shizuku；回到 Vigil，进入「设置 → 诊断权限」，点击 **「通过 Shizuku 授权」**。应用会按需请求 Shizuku 授权并临时连接辅助进程，连接就绪后自动弹出 DUMP、PACKAGE_USAGE_STATS 和使用情况访问权限确认说明（取消或拒绝授权会自动释放临时状态）。
 
-「允许 Vigil 调用 Shizuku」与「把系统诊断权限授予 Vigil 自身」是两步。该按钮执行第二步，取消确认不授予权限。助手只接受属于本应用的实际 Binder 调用 UID，由它推导用户编号；包名、两项权限（`DUMP`、`PACKAGE_USAGE_STATS`）与对应 AppOp（`GET_USAGE_STATS`，以及 Android 13+ 尽力尝试为 Vigil 自身放行 `ACCESS_RESTRICTED_SETTINGS`）均为固定值，不会接受调用方自定义命令或授权对象。Vigil 本身不申请也不使用无障碍服务或通知使用权，放行 `ACCESS_RESTRICTED_SETTINGS` 仅用于避免 Android 13+ / HyperOS 后台权限巡检因侧载受限标记而自动将 `GET_USAGE_STATS` 降级为 `ignore`。
+「允许 Vigil 调用 Shizuku」与「把系统诊断权限授予 Vigil 自身」是两步。该按钮执行第二步，取消确认不授予权限。助手只接受属于本应用的实际 Binder 调用 UID，由它推导用户编号；包名、两项权限（`DUMP`、`PACKAGE_USAGE_STATS`）与对应 AppOp（`GET_USAGE_STATS`，以及尽力尝试为 Vigil 自身放行 `ACCESS_RESTRICTED_SETTINGS`）均为固定值，不会接受调用方自定义命令或授权对象。Vigil 本身不申请也不使用无障碍服务或通知使用权，放行 `ACCESS_RESTRICTED_SETTINGS` 仅用于避免系统后台权限巡检因侧载受限标记而自动将 `GET_USAGE_STATS` 降级为 `ignore`。
 
-待显示「独立诊断权限已就绪」、读取来源为「应用自身诊断权限」后，应用自动释放自己的辅助进程并关闭临时连接。你可以停止 Shizuku、关闭 USB／无线调试及开发者选项。若在 Android 13+ 上受限设置仍处于拦截状态未能自动放行，授权反馈和「设置 → 诊断权限」都会给出温和提示，以便后续必要时在系统应用信息中手动允许受限设置。系统可能拒绝部分授权，此时显示未完成；不会把未成功的操作显示为已授权，也不会在撤销后自动重新授权。
+待显示「独立诊断权限已就绪」、读取来源为「应用自身诊断权限」后，应用自动释放自己的辅助进程并关闭临时连接。你可以停止 Shizuku、关闭 USB／无线调试及开发者选项。若受限设置仍处于拦截状态未能自动放行，授权反馈和「设置 → 诊断权限」都会给出温和提示，以便后续必要时在系统应用信息中手动允许受限设置。系统可能拒绝部分授权，此时显示未完成；不会把未成功的操作显示为已授权，也不会在撤销后自动重新授权。
 
 普通检查仍只读；此处唯一的新增写操作是用户确认后授予本应用自身诊断权限，不修改 GMS 名单或电池策略。
 
 ## 手动通过 ADB 授权
 
-无需安装 Shizuku。先安装 3.3.0 或更新版本。新版 Vigil 也可直接在「设置 → 诊断权限 → 通过电脑 ADB 授权」查看、复制或分享适配当前用户编号的授权命令。覆盖升级前先核对 [签名兼容范围](BUILDING.md#upgrade-compatibility)。将手机连接到可信电脑的 ADB 后，主用户（用户编号 `0`）执行以下命令。
+无需安装 Shizuku。可直接进入 Vigil「设置 → 诊断权限 → 通过电脑 ADB 授权」查看、复制或分享适配当前用户编号的授权命令。覆盖升级前先核对 [签名兼容范围](BUILDING.md#upgrade-compatibility)。将手机连接到可信电脑的 ADB 后，主用户（用户编号 `0`）执行以下命令。
 
 ```sh
 adb shell pm grant --user 0 com.vigil.app android.permission.DUMP
 adb shell pm grant --user 0 com.vigil.app android.permission.PACKAGE_USAGE_STATS
-# Android 13+ / HyperOS 侧载安装建议一并放行受限设置，防止系统权限巡检自动将 GET_USAGE_STATS 降为 ignore
+# 侧载安装建议一并放行受限设置，防止系统权限巡检自动将 GET_USAGE_STATS 降为 ignore
 adb shell cmd appops set --user 0 com.vigil.app ACCESS_RESTRICTED_SETTINGS allow
 adb shell cmd appops set --user 0 com.vigil.app GET_USAGE_STATS allow
 ```
 
-`0` 对应设备主用户；如果 Vigil 安装在次级用户、应用双开或工作资料中，先运行 `adb shell pm list users` 查出对应用户编号，并将命令中的 `0` 替换为实际用户编号。这不是普通运行时权限弹窗。未升级的旧版没有声明这些权限，不能通过相同命令启用此功能。
+`0` 对应设备主用户；如果 Vigil 安装在次级用户、应用双开或工作资料中，先运行 `adb shell pm list users` 查出对应用户编号，并将命令中的 `0` 替换为实际用户编号。这不是普通运行时权限弹窗。
 
 执行完成后返回连接页或展开磁贴，读取来源应显示「应用自身诊断权限」。此时可关闭无线调试、停止 Shizuku。Android 通常在重启和同签名更新后保留这些授权；卸载、撤销或厂商策略可能使其失效。权限具备比连接状态更广的系统诊断、应用使用信息读取能力，应用通过新路径仅执行当前用户的固定 GMS 服务读取及直接读取受限时的后台任务锁定（`locked_apps`）只读提取，不提供任意命令或系统策略写入接口；新增的一次性授权仅作用于本应用的诊断权限。
 
@@ -36,11 +36,11 @@ adb shell cmd appops set --user 0 com.vigil.app GET_USAGE_STATS allow
 adb shell pm revoke --user 0 com.vigil.app android.permission.DUMP
 adb shell pm revoke --user 0 com.vigil.app android.permission.PACKAGE_USAGE_STATS
 adb shell cmd appops set --user 0 com.vigil.app GET_USAGE_STATS default
-# 如在 Android 13+ / HyperOS 侧载安装且需要同步恢复受限设置（授权前为 deny），可按原值改回 deny（或 default）
+# 如侧载安装且需要同步恢复受限设置（授权前为 deny），可按原值改回 deny（或 default）
 adb shell cmd appops set --user 0 com.vigil.app ACCESS_RESTRICTED_SETTINGS deny
 ```
 
-撤销后，应用无法再读取 GMS 连接状态，显示未知（无额外备用开关）。撤销不应保留旧的已连接结论。如果此前仅 `GET_USAGE_STATS` 被系统降级为 `ignore`（`DUMP` 与 `PACKAGE_USAGE_STATS` 仍在），Vigil 的「设置 → 诊断权限」会自动重新开放「通过 Shizuku 授权」按钮，可直接重新授权或按上方 ADB 命令恢复，无需先撤销两项 `pm` 权限。
+撤销后，应用无法再读取 GMS 连接状态，显示未知。撤销不应保留旧的已连接结论。如果此前仅 `GET_USAGE_STATS` 被系统降级为 `ignore`（`DUMP` 与 `PACKAGE_USAGE_STATS` 仍在），Vigil 的「设置 → 诊断权限」会自动重新开放「通过 Shizuku 授权」按钮，可直接重新授权或按上方 ADB 命令恢复，无需先撤销两项 `pm` 权限。
 
 ## 状态和限制
 
@@ -61,4 +61,4 @@ adb shell cmd appops set --user 0 com.vigil.app ACCESS_RESTRICTED_SETTINGS deny
 
 ## English
 
-From 3.4.0, a connected, authorized Shizuku can perform the one-time grants via **Settings → Diagnostic access → Grant via Shizuku** after a separate in-app consent; its fixed helper verifies the actual caller UID/profile and exact package, grants `DUMP`, `PACKAGE_USAGE_STATS`, and `GET_USAGE_STATS`, and on Android 13+ also attempts to allow `ACCESS_RESTRICTED_SETTINGS` for Vigil itself (best-effort, regardless of installer source) so OEM permission sync (such as HyperOS `PermissionSyncForegroundService`) does not later downgrade `GET_USAGE_STATS` to `ignore`. Vigil does not request or use Accessibility or Notification Listener permissions; allowing `ACCESS_RESTRICTED_SETTINGS` is strictly to prevent automatic `GET_USAGE_STATS` revocation. A computer is not required. Alternatively, after installing 3.3.0 or later, explicitly grant `DUMP`, `PACKAGE_USAGE_STATS`, `ACCESS_RESTRICTED_SETTINGS` (Android 13+), and `GET_USAGE_STATS` once through trusted ADB using the commands above (`0` is the primary user; run `adb shell pm list users` to identify secondary or work profile user IDs). The app then reads only the fixed, current-user GMS service and (when direct access is restricted) the read-only `locked_apps` Recents-lock setting under its own UID, without needing a running Shizuku or wireless debugging. Grants normally survive same-certificate updates and reboots (see [upgrade compatibility](BUILDING.md#upgrade-compatibility)); uninstalling, revocation, or OEM policy can remove them. If only `GET_USAGE_STATS` is downgraded to `ignore`, Settings automatically re-enables **Grant via Shizuku** so you can re-grant without revoking `DUMP` or `PACKAGE_USAGE_STATS` first. If `ACCESS_RESTRICTED_SETTINGS` remains denied on Android 13+ after granting, Vigil surfaces a warning in the grant feedback and **Settings → Diagnostic access** so you can allow restricted settings manually in App info if needed. When revoking on Android 13+, restore `ACCESS_RESTRICTED_SETTINGS` to its prior mode (`deny` for sideloaded HyperOS installs, or `default` otherwise) alongside the commands above. Unknown, unsupported, and expired evidence remain distinct from Disconnected. This does not add permanent background monitoring or guarantee message delivery.
+A connected, authorized Shizuku can perform the one-time grants via **Settings → Diagnostic access → Grant via Shizuku** after a separate in-app consent; its fixed helper verifies the actual caller UID/profile and exact package, grants `DUMP`, `PACKAGE_USAGE_STATS`, and `GET_USAGE_STATS`, and also attempts to allow `ACCESS_RESTRICTED_SETTINGS` for Vigil itself (best-effort, regardless of installer source) so OEM permission sync (such as HyperOS `PermissionSyncForegroundService`) does not later downgrade `GET_USAGE_STATS` to `ignore`. Vigil does not request or use Accessibility or Notification Listener permissions; allowing `ACCESS_RESTRICTED_SETTINGS` is strictly to prevent automatic `GET_USAGE_STATS` revocation. A computer is not required. Alternatively, explicitly grant `DUMP`, `PACKAGE_USAGE_STATS`, `ACCESS_RESTRICTED_SETTINGS`, and `GET_USAGE_STATS` once through trusted ADB using the commands above (`0` is the primary user; run `adb shell pm list users` to identify secondary or work profile user IDs). The app then reads only the fixed, current-user GMS service and (when direct access is restricted) the read-only `locked_apps` Recents-lock setting under its own UID, without needing a running Shizuku or wireless debugging. Grants normally survive same-certificate updates and reboots (see [upgrade compatibility](BUILDING.md#upgrade-compatibility)); uninstalling, revocation, or OEM policy can remove them. If only `GET_USAGE_STATS` is downgraded to `ignore`, Settings automatically re-enables **Grant via Shizuku** so you can re-grant without revoking `DUMP` or `PACKAGE_USAGE_STATS` first. If `ACCESS_RESTRICTED_SETTINGS` remains denied after granting, Vigil surfaces a warning in the grant feedback and **Settings → Diagnostic access** so you can allow restricted settings manually in App info if needed. When revoking, restore `ACCESS_RESTRICTED_SETTINGS` to its prior mode (`deny` for sideloaded HyperOS installs, or `default` otherwise) alongside the commands above. Unknown, unsupported, and expired evidence remain distinct from Disconnected. This does not add permanent background monitoring or guarantee message delivery.

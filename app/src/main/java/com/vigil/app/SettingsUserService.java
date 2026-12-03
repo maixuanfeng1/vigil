@@ -1,7 +1,6 @@
 package com.vigil.app;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.SystemClock;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -14,17 +13,18 @@ public final class SettingsUserService extends ISettingsService.Stub {
     public SettingsUserService(Context context) { }
     public SettingsUserService() { }
 
+    // Transactions 0/2/3 remain implemented to preserve the fixed ISettingsService Binder ABI verified by ShellSettingsProbe.
     @Override public synchronized String gcmConnectionState(int userId) {
-        return readGcmState(userId);
+        return queryGcmState(userId).name();
     }
 
-    static String readGcmState(int userId) {
+    static EnhancedStatus.Result queryGcmState(int userId) {
         validate(userId);
         try {
             return GmsConnectionState.parse(runBounded(262144, "/system/bin/dumpsys", "-t", "3", "activity",
-                    "--user", Integer.toString(userId), "service", "com.google.android.gms/.gcm.GcmService"), userId).name();
-        } catch (CommandFailure e) { return e.result.name(); }
-        catch (RuntimeException e) { return EnhancedStatus.Result.READ_FAILED.name(); }
+                    "--user", Integer.toString(userId), "service", "com.google.android.gms/.gcm.GcmService"), userId);
+        } catch (CommandFailure e) { return e.result; }
+        catch (RuntimeException e) { return EnhancedStatus.Result.READ_FAILED; }
     }
 
     @Override public int runtimeBitness() { return android.os.Process.is64Bit() ? 64 : 32; }
@@ -40,18 +40,15 @@ public final class SettingsUserService extends ISettingsService.Stub {
         // The package, permissions and operations are constants; no caller-provided command is run.
         run(DiagnosticGrantTarget.grantPermissionCommand(user, DirectGmsAccess.DUMP));
         run(DiagnosticGrantTarget.grantPermissionCommand(user, DirectGmsAccess.USAGE));
-        // Intentionally allow ACCESS_RESTRICTED_SETTINGS before GET_USAGE_STATS on Android 13+ so
+        // Intentionally allow ACCESS_RESTRICTED_SETTINGS before GET_USAGE_STATS so
         // OEM permission sync (e.g. HyperOS) does not later downgrade GET_USAGE_STATS to ignore.
-        String[] allowRestricted = DiagnosticGrantTarget.restrictedSettingsCommand(user, Build.VERSION.SDK_INT);
-        if (allowRestricted != null) {
-            try {
-                run(allowRestricted);
-            } catch (CommandFailure e) {
-                // Best-effort: catch only CommandFailure (let thread interruption propagate) and
-                // log the failure category without blocking core diagnostic grants.
-                android.util.Log.w("FCMGuardGrant",
-                        "Best-effort ACCESS_RESTRICTED_SETTINGS allow failed: " + e.result);
-            }
+        try {
+            run(DiagnosticGrantTarget.restrictedSettingsCommand(user));
+        } catch (CommandFailure e) {
+            // Best-effort: catch only CommandFailure (let thread interruption propagate) and
+            // log the failure category without blocking core diagnostic grants.
+            android.util.Log.w("FCMGuardGrant",
+                    "Best-effort ACCESS_RESTRICTED_SETTINGS allow failed: " + e.result);
         }
         run(DiagnosticGrantTarget.usageStatsCommand(user));
     }

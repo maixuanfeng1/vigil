@@ -69,7 +69,7 @@ for report in reports:
 assert tests >= 64, f'Expected the full device suite; only {tests} tests ran'
 print(f'Verified {tests} device tests passed')
 PY
-adb pull /sdcard/Download/FCMGuard/. artifacts/screenshots/
+adb pull /sdcard/Download/Vigil/. artifacts/screenshots/
 if [[ "${FCMGUARD_TEST_QUICK_SETTINGS:-false}" == "true" ]]; then
   # CI-only debug certificate; the APK remains minified and non-debuggable.
   "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$HOME/.android/debug.keystore" \

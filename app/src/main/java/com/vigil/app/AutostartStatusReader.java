@@ -51,7 +51,7 @@ public final class AutostartStatusReader {
     }
 
     private static Integer checkOp(Context context, int op, int uid, String packageName) {
-        AppOpsManager manager = (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
+        AppOpsManager manager = context.getSystemService(AppOpsManager.class);
         if (manager == null || CHECK_OP == null) return null;
         try {
             Object result = CHECK_OP.invoke(manager, op, uid, packageName);

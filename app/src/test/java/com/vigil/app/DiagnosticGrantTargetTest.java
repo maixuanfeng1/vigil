@@ -22,54 +22,46 @@ public class DiagnosticGrantTargetTest {
             catch (SecurityException expected) { }
         }
     }
-    @Test public void restrictedSettingsGrantTargetsOnlyAndroid13AndOwnPackage() {
-        assertNull(DiagnosticGrantTarget.restrictedSettingsCommand("0", 24));
-        assertNull(DiagnosticGrantTarget.restrictedSettingsCommand("0", 32));
+    @Test public void restrictedSettingsGrantTargetsOwnPackageInCallerProfile() {
         assertArrayEquals(
                 new String[]{"/system/bin/cmd", "appops", "set", "--user", "0",
                         BuildConfig.APPLICATION_ID, "ACCESS_RESTRICTED_SETTINGS", "allow"},
-                DiagnosticGrantTarget.restrictedSettingsCommand("0", 33));
+                DiagnosticGrantTarget.restrictedSettingsCommand("0"));
         assertArrayEquals(
                 new String[]{"/system/bin/cmd", "appops", "set", "--user", "999",
                         BuildConfig.APPLICATION_ID, "ACCESS_RESTRICTED_SETTINGS", "allow"},
-                DiagnosticGrantTarget.restrictedSettingsCommand("999", 37));
+                DiagnosticGrantTarget.restrictedSettingsCommand("999"));
         assertArrayEquals(
                 new String[]{"/system/bin/cmd", "appops", "set", "--user", "0",
                         BuildConfig.APPLICATION_ID, "GET_USAGE_STATS", "allow"},
                 DiagnosticGrantTarget.usageStatsCommand("0"));
     }
-    @Test public void restrictedSettingsDeniedDetectionMatchesAndroid13ModesOnly() {
+    @Test public void restrictedSettingsDeniedDetectionMatchesIgnoredAndErroredModes() {
         assertEquals("android:access_restricted_settings", DiagnosticGrantTarget.RESTRICTED_SETTINGS_OPSTR);
-        for (int mode : new int[]{0, 1, 2, 3}) {
-            assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(24, mode));
-            assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(32, mode));
-        }
-        assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 0));
-        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 1));
-        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 2));
-        assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(33, 3));
-        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(37, 2));
+        assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(0));
+        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(1));
+        assertTrue(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(2));
+        assertFalse(DiagnosticGrantTarget.isRestrictedSettingsModeDenied(3));
     }
-    @Test public void adbGrantCommandsMatchProfileAndAndroidVersion() {
+    @Test public void adbGrantCommandsMatchCallerProfile() {
         assertArrayEquals(
                 new String[]{"/system/bin/pm", "grant", "--user", "0",
                         BuildConfig.APPLICATION_ID, DirectGmsAccess.DUMP},
                 DiagnosticGrantTarget.grantPermissionCommand("0", DirectGmsAccess.DUMP));
-        String pre13 = DiagnosticGrantTarget.adbGrantCommands(0, 32);
         assertEquals(
                 "adb shell pm grant --user 0 " + BuildConfig.APPLICATION_ID + " android.permission.DUMP\n"
                         + "adb shell pm grant --user 0 " + BuildConfig.APPLICATION_ID + " android.permission.PACKAGE_USAGE_STATS\n"
+                        + "adb shell cmd appops set --user 0 " + BuildConfig.APPLICATION_ID + " ACCESS_RESTRICTED_SETTINGS allow\n"
                         + "adb shell cmd appops set --user 0 " + BuildConfig.APPLICATION_ID + " GET_USAGE_STATS allow",
-                pre13);
-        String api33 = DiagnosticGrantTarget.adbGrantCommands(999, 33);
+                DiagnosticGrantTarget.adbGrantCommands(0));
         assertEquals(
                 "adb shell pm grant --user 999 " + BuildConfig.APPLICATION_ID + " android.permission.DUMP\n"
                         + "adb shell pm grant --user 999 " + BuildConfig.APPLICATION_ID + " android.permission.PACKAGE_USAGE_STATS\n"
                         + "adb shell cmd appops set --user 999 " + BuildConfig.APPLICATION_ID + " ACCESS_RESTRICTED_SETTINGS allow\n"
                         + "adb shell cmd appops set --user 999 " + BuildConfig.APPLICATION_ID + " GET_USAGE_STATS allow",
-                api33);
+                DiagnosticGrantTarget.adbGrantCommands(999));
         try {
-            DiagnosticGrantTarget.adbGrantCommands(-1, 37);
+            DiagnosticGrantTarget.adbGrantCommands(-1);
             fail("Accepted negative user ID");
         } catch (IllegalArgumentException expected) { }
     }

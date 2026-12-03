@@ -35,11 +35,6 @@ public final class GuardTileService extends TileService {
         startDiagnostics(this, connectionSurface);
     }
     static void startDiagnostics(Context context, Object surface) {
-        if (DirectGmsAccess.isReady(context)) {
-            DiagnosticPreferences.retireUnneededShizuku(context);
-        } else if (DiagnosticPreferences.enhanced(context)) {
-            ShizukuBridge.connect();
-        }
         PushRuntime.start(context);
         EnhancedRuntime.startRefreshing(context, surface);
     }
@@ -47,7 +42,7 @@ public final class GuardTileService extends TileService {
         // Do not leave a cached lit verdict in SystemUI while this service cannot observe changes.
         if (getQsTile() != null) {
             applyState(this, getQsTile(), new EnhancedStatus.Snapshot(EnhancedStatus.Access.READY,
-                    EnhancedStatus.Result.STALE, 0, 0), SystemClock.elapsedRealtime());
+                    EnhancedStatus.Result.STALE, 0), SystemClock.elapsedRealtime());
             getQsTile().updateTile();
         }
         listening = false;
@@ -101,12 +96,9 @@ public final class GuardTileService extends TileService {
         tile.setContentDescription(c.getString(description));
         int subtitle = connected || disconnected ? R.string.tile_recent_check :
                 result == EnhancedStatus.Result.CHECKING ? R.string.checking :
-                status.access == EnhancedStatus.Access.CONNECTING ? R.string.shizuku_connecting :
-                status.access == EnhancedStatus.Access.NOT_RUNNING ? R.string.tile_shizuku_not_running :
-                status.access == EnhancedStatus.Access.DISABLED || status.access == EnhancedStatus.Access.NOT_AUTHORIZED ?
-                R.string.tile_requires_shizuku :
+                status.access != EnhancedStatus.Access.READY ? R.string.tile_requires_access :
                 result == EnhancedStatus.Result.STALE ? R.string.tile_stale : R.string.tile_unknown_note;
-        if (Build.VERSION.SDK_INT >= 29) tile.setSubtitle(c.getString(subtitle));
-        if (Build.VERSION.SDK_INT >= 30) tile.setStateDescription(c.getString(description));
+        tile.setSubtitle(c.getString(subtitle));
+        tile.setStateDescription(c.getString(description));
     }
 }

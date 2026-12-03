@@ -16,7 +16,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Read-only access: no key editor, package injection or settings writes. */
 public final class SettingsGuard {
-    public static final String PREFS = "guard_state";
     public static final String KEY = "MILLET_NO_RESTRICT_APP";
     public static final String LOCKED_APPS_KEY = "locked_apps";
     private static final long DUMP_CACHE_TTL_MS = 5000L;
@@ -41,12 +40,7 @@ public final class SettingsGuard {
 
     public static String read(Context context) {
         try { return Settings.System.getString(context.getContentResolver(), KEY); }
-        catch (RuntimeException e) {
-            if (DiagnosticPreferences.enhanced(context) && ShizukuBridge.isReady()) {
-                try { return ShizukuBridge.readWhitelist(); } catch (Exception ignored) { }
-            }
-            return null;
-        }
+        catch (RuntimeException e) { return null; }
     }
 
     public static Set<String> readLockedApps(Context context) {

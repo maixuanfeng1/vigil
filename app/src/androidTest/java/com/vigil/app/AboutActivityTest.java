@@ -574,8 +574,8 @@ public class AboutActivityTest {
         java.util.Set<String> archiveSigners = UpdateInstaller.extractSignerSha256Set(archiveInfo);
         assertFalse("Installed signers must be non-empty", installedSigners.isEmpty());
         assertEquals("Archive signers must match installed APK signers", installedSigners, archiveSigners);
-        long installedCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(installedInfo);
-        long archiveCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(archiveInfo);
+        long installedCode = installedInfo.getLongVersionCode();
+        long archiveCode = archiveInfo.getLongVersionCode();
         assertFalse("Same version APK must be rejected as update",
                 UpdateInstaller.verifyApkPackageMetadata(context, new File(sourceApkPath)));
         assertTrue("Higher version with identical archive signers must be accepted",

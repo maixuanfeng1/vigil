@@ -4,7 +4,7 @@
   <p><strong>HyperOS 推送与后台状态只读体检工具——帮你快速查清通知延迟原因，并一键直达对应系统设置。</strong></p>
   <p>
     <a href="https://github.com/maixuanfeng1/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/maixuanfeng1/vigil?style=flat-square&label=Release" alt="最新版本" /></a>
-    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square" alt="Android 7.0+" />
+    <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/maixuanfeng1/vigil?style=flat-square" alt="MIT 许可协议" /></a>
   </p>
   <p>
@@ -23,7 +23,7 @@
 - **一键直达对应系统设置**：发现异常项后直接跳转到该应用的通知、电池、应用详情或任务锁定管理页，不用层层翻找菜单。
 - **严格只读、零后台常驻**：免 Root，无前台服务、无常驻通知、无后台轮询；完成可选的一次性诊断授权后，即可停掉 Shizuku 并彻底关闭无线调试与开发者选项。
 
-基础检查和系统设置入口装上即可使用；要自动读取 FCM 连接状态，需要先完成[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
+支持 Android 13（API 33）及以上系统；基础检查和系统设置入口装上即可使用，要自动读取 FCM 连接状态则需要先完成[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
 
 | 维度 | 检测内容与来源 | 快捷操作与边界说明 |
 | --- | --- | --- |
@@ -72,7 +72,7 @@
 
 如需自动读取 GMS 当前连接状态，或在系统限制普通应用直接读取 `locked_apps` 时通过受控只读通道读取，可任选以下一种一次性授权方式：
 
-1. **手机内通过 Shizuku 一次性授权（免电脑）**：通过无线调试启动 Shizuku，回到 Vigil，进入 **「设置 → 诊断权限 → 通过 Shizuku 授权」**。应用按需请求 Shizuku 授权并临时连接辅助进程，就绪后自动弹出权限确认框；辅助进程严格校验实际 Binder 调用 UID 与本应用包名，仅授予固定诊断权限（`DUMP`、`PACKAGE_USAGE_STATS`、`GET_USAGE_STATS` AppOp，并在 Android 13+ 尽力尝试为 Vigil 放行 `ACCESS_RESTRICTED_SETTINGS` 以防系统巡检回收使用情况权限），验证生效后自动释放辅助进程并退出临时连接。
+1. **手机内通过 Shizuku 一次性授权（免电脑）**：通过无线调试启动 Shizuku，回到 Vigil，进入 **「设置 → 诊断权限 → 通过 Shizuku 授权」**。应用按需请求 Shizuku 授权并临时连接辅助进程，就绪后自动弹出权限确认框；辅助进程严格校验实际 Binder 调用 UID 与本应用包名，仅授予固定诊断权限（`DUMP`、`PACKAGE_USAGE_STATS`、`GET_USAGE_STATS` AppOp，并尽力尝试为 Vigil 放行 `ACCESS_RESTRICTED_SETTINGS` 以防系统巡检回收使用情况权限），验证生效后自动释放辅助进程并退出临时连接。
 2. **通过电脑 ADB 手动授权（无需安装 Shizuku）**：进入 **「设置 → 诊断权限 → 通过电脑 ADB 授权」** 可直接查看、复制或分享适配当前用户编号的授权命令，也可参见 [一次性诊断授权说明](docs/DIRECT_DIAGNOSTIC_ACCESS.md) 中的完整授权与撤销命令（主用户编号为 `0`，多用户／工作资料可通过 `adb shell pm list users` 查询）。
 
 授权生效后，Vigil 直接以**应用自身 UID** 执行固定只读查询，**你可以立即停止 Shizuku，并彻底关闭 USB 调试、无线调试及开发者选项**。详细命令、撤销方法与验证范围见 [一次性诊断授权说明](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
@@ -81,7 +81,7 @@
 
 ## 构建、验证与许可
 
-- **构建环境**：AGP 9.5.1、官方 SHA-256 校验的 Gradle 9.9.1、JDK 21（Java 17 源码级别）、`compileSdk 37.2`、`targetSdk 37`、`minSdk 24`。
+- **构建环境**：AGP 9.5.1、官方 SHA-256 校验的 Gradle 9.9.1、JDK 21（Java 17 源码级别）、`compileSdk 37.2`、`targetSdk 37`、`minSdk 33`。
 - **界面与产物**：应用包名为 `com.vigil.app`。采用官方 Material Components 1.14.0（Material 3 Views），语言跟随系统；启用 R8 与资源裁剪，输出纯 DEX（ABI 无关，原生兼容 64 位设备）。Release 仅附带单个正式签名的 `Vigil.apk` 并在发布说明中提供 SHA-256 校验值。
 - **相关文档**：
   - [构建、签名与 Android 17 CI 验证指南](docs/BUILDING.md)

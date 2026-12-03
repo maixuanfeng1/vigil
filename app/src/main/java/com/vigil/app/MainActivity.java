@@ -10,7 +10,7 @@ import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.*;
-import androidx.core.content.ContextCompat;
+import androidx.core.os.BundleCompat;
 import androidx.core.view.*;
 import androidx.core.widget.NestedScrollView;
 import androidx.recyclerview.widget.*;
@@ -26,7 +26,7 @@ import java.text.DateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Permission-free checks first; optional read-only shell evidence is explicitly attributed. */
+/** Permission-free checks first; optional app-owned diagnostic reads are explicitly attributed. */
 public class MainActivity extends AppCompatActivity {
     private static final String STATE_SELECTED_TAB = "selected_tab";
     private static final String TAB_CONNECTION = "connection";
@@ -55,16 +55,10 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean scanning;
     private boolean scanPending;
     private boolean grantingDiagnosticAccess;
-    private boolean temporaryShizukuSetup;
     private boolean awaitingShizukuConsent;
+    private long ownedGrantSessionId;
     private boolean resumed;
     private final Runnable stalePermissionCheck = ShizukuBridge::clearStalePermissionRequest;
-    private final Runnable setupTimeout = () -> {
-        if (!grantingDiagnosticAccess && (shizukuConsentDialog == null || !shizukuConsentDialog.isShowing())) {
-            awaitingShizukuConsent = false;
-            finishShizukuSetup(false);
-        }
-    };
     private PushRuntime.AppPolicy observedAppPolicy = PushRuntime.appPolicy;
     private volatile boolean awaitingAppPolicy;
     private volatile int targetPolicyRevision;
@@ -178,7 +172,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override public void onCreate(Bundle state) {
-        LocaleHelper.followSystem(this);
         String mode = ThemeHelper.getMode(this);
         getDelegate().setLocalNightMode(ThemeHelper.MODE_DARK.equals(mode) ? AppCompatDelegate.MODE_NIGHT_YES :
                 ThemeHelper.MODE_LIGHT.equals(mode) ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
@@ -196,7 +189,7 @@ public class MainActivity extends AppCompatActivity {
         if (state != null) {
             if (state.containsKey(STATE_SELECTED_TAB)) {
                 selectedTabId = tabIdFromKey(state.getString(STATE_SELECTED_TAB));
-                restoredListState = androidx.core.os.BundleCompat.getParcelable(state, "list_state", Parcelable.class);
+                restoredListState = BundleCompat.getParcelable(state, "list_state", Parcelable.class);
             }
             showAll = state.getBoolean("show_all", false);
         }
@@ -288,6 +281,10 @@ public class MainActivity extends AppCompatActivity {
         unregisterShizukuPackageReceiver();
         DiagnosticPreferences.prefs(this).unregisterOnSharedPreferenceChangeListener(tileSettingsListener);
         PushRuntime.remove(stateListener);
+        if (!isChangingConfigurations() && !grantingDiagnosticAccess && !ShizukuBridge.isRequestingPermission()) {
+            dismissShizukuConsentDialog();
+            finishShizukuSetup();
+        }
         super.onStop();
     }
     private void registerShizukuPackageReceiver() {
@@ -299,7 +296,7 @@ public class MainActivity extends AppCompatActivity {
         filter.addDataScheme("package");
         filter.addDataSchemeSpecificPart(ShizukuBridge.MANAGER_PACKAGE, PatternMatcher.PATTERN_LITERAL);
         try {
-            ContextCompat.registerReceiver(this, shizukuPackageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+            registerReceiver(shizukuPackageReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             shizukuPackageReceiverRegistered = true;
         } catch (RuntimeException ignored) { }
     }
@@ -320,7 +317,9 @@ public class MainActivity extends AppCompatActivity {
         SettingsGuard.invalidateLockedAppsCache();
         if (appsLoaded || !rows.isEmpty()) renderApps();
         requestAppRefresh();
-        if (DiagnosticPreferences.enhanced(this)) ShizukuBridge.connect();
+        if (ownedGrantSessionId != 0L && ShizukuBridge.isGrantSessionActive(ownedGrantSessionId)) {
+            ShizukuBridge.connect(ownedGrantSessionId);
+        }
         shizukuInstalled = ShizukuBridge.isInstalled(this);
         if (ShizukuBridge.isRequestingPermission()) {
             connectionHandler.removeCallbacks(stalePermissionCheck);
@@ -343,11 +342,7 @@ public class MainActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
     }
     @Override protected void onDestroy() {
-        if (shizukuConsentDialog != null) {
-            shizukuConsentDialog.setOnDismissListener(null);
-            shizukuConsentDialog.dismiss();
-            shizukuConsentDialog = null;
-        }
+        dismissShizukuConsentDialog();
         if (activeShizukuMissingDialog != null) {
             activeShizukuMissingDialog.setOnDismissListener(null);
             activeShizukuMissingDialog.dismiss();
@@ -369,9 +364,8 @@ public class MainActivity extends AppCompatActivity {
             activeAppSheet = null;
             activeSheetPackage = null;
         }
-        finishShizukuSetup(false);
+        finishShizukuSetup();
         connectionHandler.removeCallbacks(stalePermissionCheck);
-        connectionHandler.removeCallbacks(setupTimeout);
         EnhancedRuntime.stopRefreshing(connectionSurface);
         PushRuntime.remove(stateListener); worker.shutdownNow(); super.onDestroy();
     }
@@ -426,23 +420,19 @@ public class MainActivity extends AppCompatActivity {
         if (status.access == EnhancedStatus.Access.READY && status.checkedAt > 0) {
             sourceView.setText(getString(R.string.enhanced_checked_at, time(status.checkedAt)));
             sourceView.setVisibility(View.VISIBLE);
-        } else if (status.access == EnhancedStatus.Access.DISABLED) {
+        } else if (status.access != EnhancedStatus.Access.READY) {
             sourceView.setText(R.string.connection_access_hint);
             sourceView.setVisibility(View.VISIBLE);
         } else {
             sourceView.setText("");
             sourceView.setVisibility(View.GONE);
         }
-        boolean direct = status.source == EnhancedStatus.Source.DIRECT;
-        String access = getString(accessLabel(status.access));
         List<String> evidenceLines = new ArrayList<>();
-        if (direct) {
+        if (status.access == EnhancedStatus.Access.READY) {
             evidenceLines.add(getString(R.string.direct_evidence));
-        } else if (status.access != EnhancedStatus.Access.DISABLED) {
-            evidenceLines.add(getString(R.string.helper_evidence, access));
-        }
-        if (status.access == EnhancedStatus.Access.READY && !verdict) {
-            evidenceLines.add(getString(resultLabel(current)));
+            if (!verdict) {
+                evidenceLines.add(getString(resultLabel(current)));
+            }
         }
         if (PushRuntime.monitorError != null) {
             evidenceLines.add(getString(R.string.diagnostic_observer_unavailable));
@@ -466,15 +456,16 @@ public class MainActivity extends AppCompatActivity {
                 ? (restrictedDenied ? R.string.direct_grant_ready_restricted_warning : R.string.direct_grant_ready)
                 : (shizukuAvailable ? R.string.direct_grant_missing : R.string.direct_grant_missing_no_shizuku)));
         MaterialButton grant = ui(R.id.shizukuGrantBtn);
-        boolean preparing = (temporaryShizukuSetup || awaitingShizukuConsent) &&
+        boolean working = grantingDiagnosticAccess || ShizukuBridge.isGrantInFlight();
+        boolean preparing = (ShizukuBridge.isGrantSessionActive() || awaitingShizukuConsent) &&
                 (ShizukuBridge.isConnecting() || ShizukuBridge.isRequestingPermission());
-        grant.setText(grantingDiagnosticAccess ? R.string.shizuku_grant_working :
+        grant.setText(working ? R.string.shizuku_grant_working :
                 ownAccess ? R.string.shizuku_grant_done :
                 preparing ? R.string.shizuku_connecting : R.string.shizuku_grant_title);
-        grant.setEnabled(!ownAccess && !grantingDiagnosticAccess && !preparing);
+        grant.setEnabled(!ownAccess && !working && !preparing);
         MaterialButton adbGrant = ui(R.id.adbGrantBtn);
         adbGrant.setVisibility(!ownAccess || restrictedDenied ? View.VISIBLE : View.GONE);
-        adbGrant.setEnabled(!grantingDiagnosticAccess && !preparing);
+        adbGrant.setEnabled(!working && !preparing);
     }
     void refreshDiagnosticGrantState() {
         if (isFinishing() || isDestroyed()) return;
@@ -500,7 +491,8 @@ public class MainActivity extends AppCompatActivity {
         }
     }
     void showAdbGrantDialog() {
-        if (isFinishing() || isDestroyed() || grantingDiagnosticAccess || temporaryShizukuSetup || awaitingShizukuConsent) {
+        if (isFinishing() || isDestroyed() || grantingDiagnosticAccess || ShizukuBridge.isGrantInFlight()
+                || ShizukuBridge.isGrantSessionActive() || awaitingShizukuConsent) {
             return;
         }
         if (DirectGmsAccess.isReady(this) && !DirectGmsAccess.isRestrictedSettingsDenied(this)) {
@@ -514,7 +506,7 @@ public class MainActivity extends AppCompatActivity {
             activeAdbGrantDialog.dismiss();
         }
         int userId = DiagnosticGrantTarget.userForUid(android.os.Process.myUid());
-        String commands = DiagnosticGrantTarget.adbGrantCommands(userId, Build.VERSION.SDK_INT);
+        String commands = DiagnosticGrantTarget.adbGrantCommands(userId);
         View content = LayoutInflater.from(this).inflate(R.layout.dialog_adb_grant, null);
         ((TextView) content.findViewById(R.id.adbGrantCommands)).setText(commands);
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
@@ -553,7 +545,8 @@ public class MainActivity extends AppCompatActivity {
         }
     }
     void showShizukuNotInstalledDialog() {
-        if (isFinishing() || isDestroyed() || grantingDiagnosticAccess || temporaryShizukuSetup || awaitingShizukuConsent) {
+        if (isFinishing() || isDestroyed() || grantingDiagnosticAccess || ShizukuBridge.isGrantInFlight()
+                || ShizukuBridge.isGrantSessionActive() || awaitingShizukuConsent) {
             return;
         }
         if (DirectGmsAccess.isReady(this)) {
@@ -593,38 +586,39 @@ public class MainActivity extends AppCompatActivity {
         }
     }
     void showShizukuGrant() {
-        if (grantingDiagnosticAccess || DirectGmsAccess.isReady(this)) return;
+        if (grantingDiagnosticAccess || ShizukuBridge.isGrantInFlight() || DirectGmsAccess.isReady(this)) return;
         if (!ShizukuBridge.isRunning()) { openShizuku(); return; }
-        if (ShizukuBridge.isReady() && DiagnosticPreferences.enhanced(this)) {
+        if (ownedGrantSessionId == 0L || !ShizukuBridge.isGrantSessionActive(ownedGrantSessionId)) {
+            ownedGrantSessionId = ShizukuBridge.beginGrantSession();
+        }
+        if (ShizukuBridge.isReady(ownedGrantSessionId)) {
             awaitingShizukuConsent = false;
             presentShizukuConsentDialog();
             return;
         }
         awaitingShizukuConsent = true;
-        if (!DiagnosticPreferences.enhanced(this)) {
-            temporaryShizukuSetup = true;
-            DiagnosticPreferences.prefs(this).edit()
-                    .putBoolean("enhanced", true)
-                    .putBoolean("shizuku_temporary_setup", true)
-                    .apply();
-            connectionHandler.removeCallbacks(setupTimeout);
-            connectionHandler.postDelayed(setupTimeout, 120000L);
-            EnhancedRuntime.helperChanged(this);
-        }
-        ShizukuBridge.requestPermission();
+        ShizukuBridge.requestPermission(ownedGrantSessionId);
         renderConnection();
-        if (!ShizukuBridge.isReady() && (shizukuConsentDialog == null || !shizukuConsentDialog.isShowing())) {
+        if (!ShizukuBridge.isReady(ownedGrantSessionId) && (shizukuConsentDialog == null || !shizukuConsentDialog.isShowing())) {
             message(getString(R.string.shizuku_grant_connect_first));
         }
     }
     void continuePendingShizukuGrant() {
-        if (!awaitingShizukuConsent || isFinishing() || isDestroyed()) return;
-        if (DirectGmsAccess.isReady(this)) {
+        if (isFinishing() || isDestroyed()) return;
+        if (ownedGrantSessionId != 0L && !ShizukuBridge.isGrantSessionActive(ownedGrantSessionId)
+                && !grantingDiagnosticAccess) {
+            ownedGrantSessionId = 0L;
             awaitingShizukuConsent = false;
-            finishShizukuSetup(true);
+            dismissShizukuConsentDialog();
+            renderEnhanced(EnhancedRuntime.snapshot(this));
             return;
         }
-        if (ShizukuBridge.isReady() && DiagnosticPreferences.enhanced(this)) {
+        if (!awaitingShizukuConsent) return;
+        if (DirectGmsAccess.isReady(this)) {
+            finishShizukuSetup();
+            return;
+        }
+        if (ownedGrantSessionId != 0L && ShizukuBridge.isReady(ownedGrantSessionId)) {
             if (!resumed) return;
             awaitingShizukuConsent = false;
             presentShizukuConsentDialog();
@@ -632,8 +626,14 @@ public class MainActivity extends AppCompatActivity {
         }
         if (!ShizukuBridge.isRunning() ||
                 (!ShizukuBridge.isRequestingPermission() && !ShizukuBridge.isConnecting())) {
-            awaitingShizukuConsent = false;
-            finishShizukuSetup(false);
+            finishShizukuSetup();
+        }
+    }
+    private void dismissShizukuConsentDialog() {
+        if (shizukuConsentDialog != null) {
+            shizukuConsentDialog.setOnDismissListener(null);
+            shizukuConsentDialog.dismiss();
+            shizukuConsentDialog = null;
         }
     }
     private void presentShizukuConsentDialog() {
@@ -648,71 +648,66 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.shizuku_grant_title)
                 .setMessage(R.string.shizuku_grant_consent)
                 .setPositiveButton(R.string.shizuku_grant_confirm, (dialog, which) -> grantWithShizuku())
-                .setNegativeButton(R.string.cancel_action, (dialog, which) -> finishShizukuSetup(false))
-                .setOnCancelListener(dialog -> finishShizukuSetup(false))
+                .setNegativeButton(R.string.cancel_action, (dialog, which) -> finishShizukuSetup())
+                .setOnCancelListener(dialog -> finishShizukuSetup())
                 .create();
         shizukuConsentDialog.setOnDismissListener(dialog -> shizukuConsentDialog = null);
         shizukuConsentDialog.show();
     }
-    private void finishShizukuSetup(boolean ownAccess) {
+    private void finishShizukuSetup() {
         awaitingShizukuConsent = false;
-        if (!ownAccess && !temporaryShizukuSetup && !DiagnosticPreferences.enhanced(this)) return;
-        temporaryShizukuSetup = false;
-        connectionHandler.removeCallbacks(setupTimeout);
-        DiagnosticPreferences.retireUnneededShizuku(this);
-        ShizukuBridge.disable();
-        EnhancedRuntime.helperChanged(this);
+        long sessionToClose = ownedGrantSessionId;
+        ownedGrantSessionId = 0L;
+        if (sessionToClose != 0L) {
+            ShizukuBridge.endGrantSession(sessionToClose);
+        }
         if (!isFinishing() && !isDestroyed()) renderEnhanced(EnhancedRuntime.snapshot(this));
     }
     private void grantWithShizuku() {
-        if (grantingDiagnosticAccess) return;
+        if (grantingDiagnosticAccess || ShizukuBridge.isGrantInFlight()) return;
+        final long sessionId = ownedGrantSessionId;
+        final ISettingsService targetService = ShizukuBridge.serviceForSession(sessionId);
         grantingDiagnosticAccess = true;
+        awaitingShizukuConsent = false;
+        ownedGrantSessionId = 0L;
+        ShizukuBridge.markGrantInFlight(sessionId);
         renderConnection();
-        Context app = getApplicationContext();
-        worker.execute(() -> {
-            try { ShizukuBridge.grantDiagnosticAccess(); }
-            catch (Exception failure) { android.util.Log.w("FCMGuardGrant", "Diagnostic permission request failed", failure); }
-            // Verify the actual grants in this app, including when the helper dies before replying.
-            boolean ready = DirectGmsAccess.isReady(app);
-            boolean restrictedDenied = ready && DirectGmsAccess.isRestrictedSettingsDenied(app);
-            runOnUiThread(() -> {
-                grantingDiagnosticAccess = false;
-                EnhancedRuntime.invalidate(app);
-                if (isDestroyed()) {
-                    if (ready) {
-                        DiagnosticPreferences.retireUnneededShizuku(app);
-                        ShizukuBridge.disable();
-                    }
-                    return;
-                }
-                finishShizukuSetup(ready);
-                renderConnection();
-                SettingsGuard.invalidateLockedAppsCache();
-                requestAppRefresh();
-                View settingsScroll = ui(R.id.settingsScroll);
-                if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) {
-                    settingsScroll.post(() -> {
-                        View grant = ui(R.id.shizukuGrantBtn);
-                        if (!isDestroyed() && grant != null && grant.isShown()) {
-                            grant.requestRectangleOnScreen(
-                                    new android.graphics.Rect(0, 0, grant.getWidth(), grant.getHeight()), true);
-                        }
-                    });
-                }
-                message(getString(ready
-                        ? (restrictedDenied ? R.string.shizuku_grant_success_restricted_warning : R.string.shizuku_grant_success)
-                        : R.string.shizuku_grant_failed));
-            });
-        });
+        // The scan executor is shut down when this activity is destroyed.
+        new Thread(() -> {
+            try {
+                ShizukuBridge.grantDiagnosticAccess(sessionId, targetService);
+            } catch (Exception failure) {
+                android.util.Log.w("FCMGuardGrant", "Diagnostic permission request failed", failure);
+            } finally {
+                connectionHandler.post(() -> finishShizukuGrant(sessionId));
+            }
+        }, "shizuku-grant").start();
     }
-    private int accessLabel(EnhancedStatus.Access access) {
-        switch (access) {
-            case READY: return R.string.enhanced_ready;
-            case CONNECTING: return R.string.enhanced_connecting;
-            case NOT_RUNNING: return R.string.enhanced_not_running;
-            case NOT_AUTHORIZED: return R.string.enhanced_needs_grant;
-            default: return R.string.enhanced_disabled;
+    private void finishShizukuGrant(long sessionId) {
+        ShizukuBridge.endGrantSession(sessionId);
+        grantingDiagnosticAccess = false;
+        EnhancedRuntime.invalidate(getApplicationContext());
+        SettingsGuard.invalidateLockedAppsCache();
+        if (isFinishing() || isDestroyed()) return;
+
+        // Verify the actual grants in this app, including when the helper dies before replying.
+        boolean ready = DirectGmsAccess.isReady(this);
+        boolean restrictedDenied = ready && DirectGmsAccess.isRestrictedSettingsDenied(this);
+        renderConnection();
+        requestAppRefresh();
+        View settingsScroll = ui(R.id.settingsScroll);
+        if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) {
+            settingsScroll.post(() -> {
+                View grant = ui(R.id.shizukuGrantBtn);
+                if (!isFinishing() && !isDestroyed() && grant != null && grant.isShown()) {
+                    grant.requestRectangleOnScreen(
+                            new android.graphics.Rect(0, 0, grant.getWidth(), grant.getHeight()), true);
+                }
+            });
         }
+        message(getString(ready
+                ? (restrictedDenied ? R.string.shizuku_grant_success_restricted_warning : R.string.shizuku_grant_success)
+                : R.string.shizuku_grant_failed));
     }
     private int resultLabel(EnhancedStatus.Result result) {
         switch (result) {
@@ -734,7 +729,9 @@ public class MainActivity extends AppCompatActivity {
         String[] names = {"com.google.android.gms.gcm.GcmDiagnostics", "com.google.android.gms.gtalkservice.diagnostics.GTalkServiceDiagnostics"};
         for (String name : names) if (openGms(name)) return;
         try {
-            PackageInfo info = getPackageManager().getPackageInfo("com.google.android.gms", PackageManager.GET_ACTIVITIES);
+            PackageInfo info = getPackageManager().getPackageInfo(
+                    "com.google.android.gms",
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES));
             if (info.activities != null) for (ActivityInfo a : info.activities) {
                 String lower = a.name.toLowerCase(Locale.ROOT);
                 if (lower.contains("diagnostic") && (lower.contains("gcm") || lower.contains("fcm") || lower.contains("gtalk"))) if (openGms(a.name)) return;
@@ -996,21 +993,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addTile() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            Context app = getApplicationContext();
-            try {
-                StatusBarManager statusBar = app.getSystemService(StatusBarManager.class);
-                if (statusBar != null) {
-                    statusBar.requestAddTileService(new ComponentName(this, GuardTileService.class),
-                            getString(R.string.app_name), Icon.createWithResource(this, R.drawable.ic_guard_tile),
-                            app.getMainExecutor(), result -> onTileAddResult(app, result));
-                    return;
-                }
-            } catch (RuntimeException ignored) { }
-            reportTileFeedback(R.string.tile_add_failed);
-            return;
-        }
-        new MaterialAlertDialogBuilder(this).setMessage(R.string.tile_setup_message).setPositiveButton(R.string.done_action, null).show();
+        Context app = getApplicationContext();
+        try {
+            StatusBarManager statusBar = app.getSystemService(StatusBarManager.class);
+            if (statusBar != null) {
+                statusBar.requestAddTileService(new ComponentName(this, GuardTileService.class),
+                        getString(R.string.app_name), Icon.createWithResource(this, R.drawable.ic_guard_tile),
+                        app.getMainExecutor(), result -> onTileAddResult(app, result));
+                return;
+            }
+        } catch (RuntimeException ignored) { }
+        reportTileFeedback(R.string.tile_add_failed);
     }
 
     static void onTileAddResult(Context app, int result) {

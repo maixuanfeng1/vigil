@@ -12,10 +12,8 @@ import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
-import androidx.core.content.pm.PackageInfoCompat;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -446,10 +444,10 @@ final class UpdateInstaller {
             if (installed == null || archive == null) return false;
             return isValidUpdateMetadata(
                     context.getPackageName(),
-                    PackageInfoCompat.getLongVersionCode(installed),
+                    installed.getLongVersionCode(),
                     extractSignerSha256Set(installed),
                     archive.packageName,
-                    PackageInfoCompat.getLongVersionCode(archive),
+                    archive.getLongVersionCode(),
                     extractSignerSha256Set(archive));
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
             return false;
@@ -494,7 +492,6 @@ final class UpdateInstaller {
 
     static boolean canRequestPackageInstalls(Context context) {
         if (context == null) return false;
-        if (Build.VERSION.SDK_INT < 26) return true;
         PackageManager pm = context.getPackageManager();
         if (pm == null) return false;
         try {
@@ -505,7 +502,7 @@ final class UpdateInstaller {
     }
 
     static Intent buildUnknownSourcesSettingsIntent(Context context) {
-        if (Build.VERSION.SDK_INT < 26 || context == null) return null;
+        if (context == null) return null;
         return new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + context.getPackageName()));
     }
@@ -572,12 +569,8 @@ final class UpdateInstaller {
                 && candidate.className != null && !candidate.className.isEmpty();
     }
 
-    @SuppressWarnings("deprecation")
     private static List<ResolveInfo> queryInstallerActivities(PackageManager pm, Intent intent, int flags) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags));
-        }
-        return pm.queryIntentActivities(intent, flags);
+        return pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags));
     }
 
     static void cleanupStaleUpdates(File dir, long nowMs) {
@@ -767,46 +760,24 @@ final class UpdateInstaller {
                 + "-" + ATTEMPT_SEQUENCE.getAndIncrement();
     }
 
-    @SuppressWarnings("deprecation")
     static PackageInfo getInstalledPackageInfoWithSigners(PackageManager pm, String packageName)
             throws PackageManager.NameNotFoundException {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return pm.getPackageInfo(packageName,
-                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
-        }
-        if (Build.VERSION.SDK_INT >= 28) {
-            return pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES);
-        }
-        return pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES);
+        return pm.getPackageInfo(packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
     }
 
     @SuppressWarnings("deprecation")
     static PackageInfo getArchivePackageInfoWithSigners(PackageManager pm, String archivePath) {
-        // Android 9, 10, and 13 require GET_SIGNATURES alongside GET_SIGNING_CERTIFICATES
+        // Android 13 requires GET_SIGNATURES alongside GET_SIGNING_CERTIFICATES
         // for PackageManager.getPackageArchiveInfo() to collect archive certificates.
-        if (Build.VERSION.SDK_INT >= 33) {
-            return pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(
-                    PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES));
-        }
-        if (Build.VERSION.SDK_INT >= 28) {
-            return pm.getPackageArchiveInfo(archivePath,
-                    PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES);
-        }
-        return pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNATURES);
+        return pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(
+                PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES));
     }
 
-    @SuppressWarnings("deprecation")
     static Set<String> extractSignerSha256Set(PackageInfo info) {
         if (info == null) return Collections.emptySet();
-        Signature[] signatures = null;
-        if (Build.VERSION.SDK_INT >= 28) {
-            SigningInfo signingInfo = info.signingInfo;
-            if (signingInfo != null) {
-                signatures = signingInfo.getApkContentsSigners();
-            }
-        } else {
-            signatures = info.signatures;
-        }
+        SigningInfo signingInfo = info.signingInfo;
+        Signature[] signatures = signingInfo == null ? null : signingInfo.getApkContentsSigners();
         if (signatures == null || signatures.length == 0) {
             return Collections.emptySet();
         }
