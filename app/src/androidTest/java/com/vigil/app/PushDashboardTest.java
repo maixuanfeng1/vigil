@@ -13,7 +13,11 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 
@@ -450,6 +454,51 @@ public class PushDashboardTest {
    });
   } finally {
    in.runOnMainSync(ShizukuBridge::endGrantSession);
+  }
+ }
+ @Test public void finishingActivityWithBusyScannerReleasesConfirmedGrantSession() throws Exception {
+  Field worker = MainActivity.class.getDeclaredField("worker");
+  Field ownedSession = MainActivity.class.getDeclaredField("ownedGrantSessionId");
+  Method confirmGrant = MainActivity.class.getDeclaredMethod("grantWithShizuku");
+  worker.setAccessible(true);
+  ownedSession.setAccessible(true);
+  confirmGrant.setAccessible(true);
+  ExecutorService scanner = (ExecutorService) worker.get(activity);
+  CountDownLatch scanStarted = new CountDownLatch(1);
+  CountDownLatch releaseScan = new CountDownLatch(1);
+  try {
+   scanner.execute(() -> {
+    scanStarted.countDown();
+    try {
+     releaseScan.await();
+    } catch (InterruptedException e) {
+     Thread.currentThread().interrupt();
+    }
+   });
+   assertTrue("The scan executor must be occupied", scanStarted.await(10, TimeUnit.SECONDS));
+   in.runOnMainSync(() -> {
+    try {
+     ownedSession.setLong(activity, ShizukuBridge.beginGrantSession());
+     // The helper is unavailable. Even a failed confirmation must release the session.
+     confirmGrant.invoke(activity);
+     assertTrue(ShizukuBridge.isGrantInFlight());
+     activity.finish();
+    } catch (ReflectiveOperationException e) {
+     throw new AssertionError(e);
+    }
+   });
+   long deadline = android.os.SystemClock.uptimeMillis() + 10_000L;
+   while ((!scanner.isShutdown() || ShizukuBridge.isGrantSessionActive())
+       && android.os.SystemClock.uptimeMillis() < deadline) {
+    android.os.SystemClock.sleep(25L);
+   }
+   in.runOnMainSync(() -> {
+    assertTrue("The activity must shut down its scan executor", scanner.isShutdown());
+    assertFalse("The confirmed grant must release its session", ShizukuBridge.isGrantSessionActive());
+    assertFalse(ShizukuBridge.isGrantInFlight());
+   });
+  } finally {
+   releaseScan.countDown();
   }
  }
  @Test public void recoveryLaunchIsConsumedImmediatelyWithoutWaitingForAnObserver() {

@@ -670,45 +670,44 @@ public class MainActivity extends AppCompatActivity {
         grantingDiagnosticAccess = true;
         awaitingShizukuConsent = false;
         ownedGrantSessionId = 0L;
-        ShizukuBridge.markGrantInFlight(sessionId, true);
+        ShizukuBridge.markGrantInFlight(sessionId);
         renderConnection();
-        Context app = getApplicationContext();
-        worker.execute(() -> {
+        // The scan executor is shut down when this activity is destroyed.
+        new Thread(() -> {
             try {
                 ShizukuBridge.grantDiagnosticAccess(sessionId, targetService);
             } catch (Exception failure) {
                 android.util.Log.w("FCMGuardGrant", "Diagnostic permission request failed", failure);
             } finally {
-                ShizukuBridge.markGrantInFlight(sessionId, false);
+                connectionHandler.post(() -> finishShizukuGrant(sessionId));
             }
-            // Verify the actual grants in this app, including when the helper dies before replying.
-            boolean ready = DirectGmsAccess.isReady(app);
-            boolean restrictedDenied = ready && DirectGmsAccess.isRestrictedSettingsDenied(app);
-            connectionHandler.post(() -> {
-                ShizukuBridge.endGrantSession(sessionId);
-                grantingDiagnosticAccess = false;
-                EnhancedRuntime.invalidate(app);
-                SettingsGuard.invalidateLockedAppsCache();
-                if (isDestroyed()) {
-                    return;
+        }, "shizuku-grant").start();
+    }
+    private void finishShizukuGrant(long sessionId) {
+        ShizukuBridge.endGrantSession(sessionId);
+        grantingDiagnosticAccess = false;
+        EnhancedRuntime.invalidate(getApplicationContext());
+        SettingsGuard.invalidateLockedAppsCache();
+        if (isFinishing() || isDestroyed()) return;
+
+        // Verify the actual grants in this app, including when the helper dies before replying.
+        boolean ready = DirectGmsAccess.isReady(this);
+        boolean restrictedDenied = ready && DirectGmsAccess.isRestrictedSettingsDenied(this);
+        renderConnection();
+        requestAppRefresh();
+        View settingsScroll = ui(R.id.settingsScroll);
+        if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) {
+            settingsScroll.post(() -> {
+                View grant = ui(R.id.shizukuGrantBtn);
+                if (!isFinishing() && !isDestroyed() && grant != null && grant.isShown()) {
+                    grant.requestRectangleOnScreen(
+                            new android.graphics.Rect(0, 0, grant.getWidth(), grant.getHeight()), true);
                 }
-                renderConnection();
-                requestAppRefresh();
-                View settingsScroll = ui(R.id.settingsScroll);
-                if (settingsScroll != null && settingsScroll.getVisibility() == View.VISIBLE) {
-                    settingsScroll.post(() -> {
-                        View grant = ui(R.id.shizukuGrantBtn);
-                        if (!isDestroyed() && grant != null && grant.isShown()) {
-                            grant.requestRectangleOnScreen(
-                                    new android.graphics.Rect(0, 0, grant.getWidth(), grant.getHeight()), true);
-                        }
-                    });
-                }
-                message(getString(ready
-                        ? (restrictedDenied ? R.string.shizuku_grant_success_restricted_warning : R.string.shizuku_grant_success)
-                        : R.string.shizuku_grant_failed));
             });
-        });
+        }
+        message(getString(ready
+                ? (restrictedDenied ? R.string.shizuku_grant_success_restricted_warning : R.string.shizuku_grant_success)
+                : R.string.shizuku_grant_failed));
     }
     private int resultLabel(EnhancedStatus.Result result) {
         switch (result) {

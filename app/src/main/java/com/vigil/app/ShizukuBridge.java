@@ -243,12 +243,8 @@ public final class ShizukuBridge {
 
     static boolean isGrantInFlight() { return grantInFlightSessionId != 0L; }
 
-    static void markGrantInFlight(long sessionId, boolean inFlight) {
-        if (inFlight) {
-            if (sessionId != 0L && sessionId == activeSessionId) grantInFlightSessionId = sessionId;
-        } else if (grantInFlightSessionId == sessionId) {
-            grantInFlightSessionId = 0L;
-        }
+    static void markGrantInFlight(long sessionId) {
+        if (sessionId != 0L && sessionId == activeSessionId) grantInFlightSessionId = sessionId;
     }
 
     static boolean isConnecting() { return binding; }
