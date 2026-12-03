@@ -176,16 +176,7 @@
                         android:id="@+id/aboutRepoRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -197,8 +188,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_repo_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -212,32 +202,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutReleasesRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -249,8 +226,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_releases_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -264,32 +240,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutIssuesRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -301,8 +264,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_issues_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -316,32 +278,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutDocsRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -353,8 +302,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_docs_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -368,9 +316,7 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -402,16 +348,7 @@
                         android:id="@+id/aboutCopyEnvRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -423,8 +360,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_copy_env_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -438,32 +374,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutShareRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -475,8 +398,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_share_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -490,32 +412,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutAppInfoRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -527,8 +436,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_app_info_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -542,9 +450,7 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -576,16 +482,7 @@
                         android:id="@+id/aboutLicenseRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -597,8 +494,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_license_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -612,32 +508,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutThirdPartyRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -649,8 +532,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_third_party_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -664,32 +546,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutUpstreamRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -701,8 +570,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_upstream_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -716,32 +584,19 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
 
                     <com.google.android.material.divider.MaterialDivider
-                        style="@style/VigilDivider"
+                        style="@style/VigilInsetDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginEnd="16dp" />
+                        android:layout_height="wrap_content" />
 
                     <LinearLayout
                         android:id="@+id/aboutPrivacyRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="56dp"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="12dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="12dp">
+                        style="@style/VigilListRow">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -753,8 +608,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/about_privacy_title"
-                                android:textAppearance="@style/TextAppearance.Material3.BodyLarge"
-                                android:textColor="?attr/colorOnSurface" />
+                                android:textAppearance="@style/VigilListRowTitle" />
 
                             <TextView
                                 android:layout_width="match_parent"
@@ -768,9 +622,7 @@
                             android:layout_width="18dp"
                             android:layout_height="18dp"
                             android:layout_marginStart="12dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right"
-                            app:tint="?attr/colorOnSurfaceVariant" />
+                            style="@style/VigilListRowChevron" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

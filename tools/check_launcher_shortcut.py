@@ -3,12 +3,11 @@
 from pathlib import Path
 import re
 import os
-import shlex
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-from _smoke_common import dump_ui_nodes
+from _smoke_common import dump_ui_nodes, run_adb
 
 PACKAGE = 'com.vigil.app'
 lines = []
@@ -16,9 +15,7 @@ installed = False
 
 
 def adb(*args):
-    if args and args[0] == 'shell':
-        args = ('shell', shlex.join(args[1:]))
-    return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=25).strip()
+    return run_adb(*args, timeout=25)
 
 
 def nodes(retries=3):

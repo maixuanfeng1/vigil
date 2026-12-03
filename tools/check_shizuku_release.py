@@ -3,14 +3,13 @@
 from pathlib import Path
 import hashlib
 import re
-import shlex
 import subprocess
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-from _smoke_common import dump_ui_nodes
+from _smoke_common import dump_ui_nodes, run_adb, tap_node
 
 PACKAGE = 'com.vigil.app'
 MANAGER = 'moe.shizuku.privileged.api'
@@ -22,9 +21,7 @@ manager_installed = False
 
 
 def adb(*args):
-    if args and args[0] == 'shell':
-        args = ('shell', shlex.join(args[1:]))
-    return subprocess.check_output(['adb', *args], text=True, stderr=subprocess.STDOUT, timeout=25).strip()
+    return run_adb(*args, timeout=25)
 
 
 def nodes(retries=3):
@@ -38,9 +35,7 @@ def nodes(retries=3):
 
 
 def tap(node):
-    bounds = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
-    assert len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1], node.attrib
-    adb('shell', 'input', 'tap', str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
+    tap_node(adb, node)
 
 
 def find_node(current, resource_id):

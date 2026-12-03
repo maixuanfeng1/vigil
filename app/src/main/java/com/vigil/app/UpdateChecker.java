@@ -167,7 +167,7 @@ final class UpdateChecker {
                     }
 
                     int code = connection.getResponseCode();
-                    if (isRedirectStatus(code)) {
+                    if (UpdateHttp.isRedirectStatus(code)) {
                         String location = connection.getHeaderField("Location");
                         if (location == null || location.trim().isEmpty() || redirect == MAX_REDIRECTS) {
                             return Result.error();
@@ -210,7 +210,7 @@ final class UpdateChecker {
                 URL latestPage = new URL(LATEST_RELEASE_PAGE);
                 connection = connections.open(latestPage);
                 configureConnection(connection, userAgent);
-                if (!isRedirectStatus(connection.getResponseCode())) {
+                if (!UpdateHttp.isRedirectStatus(connection.getResponseCode())) {
                     return Result.error();
                 }
                 String location = asNonEmptyString(connection.getHeaderField("Location"));
@@ -242,12 +242,7 @@ final class UpdateChecker {
 
     private static void configureConnection(HttpURLConnection connection, String userAgent)
             throws IOException {
-        connection.setRequestMethod("GET");
-        connection.setInstanceFollowRedirects(false);
-        connection.setUseCaches(false);
-        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        connection.setReadTimeout(READ_TIMEOUT_MS);
-        connection.setRequestProperty("User-Agent", userAgent);
+        UpdateHttp.configureGetConnection(connection, userAgent, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
     }
 
     static Result parseLatestRelease(String rawJson, String currentVersion) {
@@ -508,10 +503,6 @@ final class UpdateChecker {
         return false;
     }
 
-    private static boolean isRedirectStatus(int code) {
-        return code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
-    }
-
     private static String buildUserAgent(String currentVersion) {
         StringBuilder clean = new StringBuilder();
         if (currentVersion != null) {
@@ -598,18 +589,13 @@ final class UpdateChecker {
     }
 
     /** Bounded, dependency-free JSON parser supporting RFC 8259 values. */
-    private static final class JsonParser {
-        private final String input;
-        private final int length;
-        private int pos;
-
+    private static final class JsonParser extends JsonScanner {
         private static final class InvalidJsonException extends Exception {
             private static final long serialVersionUID = 1L;
         }
 
         private JsonParser(String input) {
-            this.input = input;
-            this.length = input.length();
+            super(input);
         }
 
         static Object parse(String raw) {
@@ -632,7 +618,7 @@ final class UpdateChecker {
             switch (ch) {
                 case '{': return readObject(depth + 1);
                 case '[': return readArray(depth + 1);
-                case '"': return readString();
+                case '"': return readRequiredString();
                 case 't': return readLiteral("true", Boolean.TRUE);
                 case 'f': return readLiteral("false", Boolean.FALSE);
                 case 'n': return readLiteral("null", null);
@@ -653,7 +639,7 @@ final class UpdateChecker {
             while (true) {
                 skipWhitespace();
                 if (pos >= length || input.charAt(pos) != '"') throw new InvalidJsonException();
-                String key = readString();
+                String key = readRequiredString();
                 skipWhitespace();
                 if (!consume(':')) throw new InvalidJsonException();
                 Object value = readValue(depth);
@@ -680,43 +666,10 @@ final class UpdateChecker {
             }
         }
 
-        private String readString() throws InvalidJsonException {
-            if (!consume('"')) throw new InvalidJsonException();
-            StringBuilder sb = new StringBuilder();
-            while (pos < length) {
-                char c = input.charAt(pos++);
-                if (c == '"') return sb.toString();
-                if (c < 0x20) throw new InvalidJsonException();
-                if (c == '\\') {
-                    if (pos >= length) throw new InvalidJsonException();
-                    char esc = input.charAt(pos++);
-                    switch (esc) {
-                        case '"': sb.append('"'); break;
-                        case '\\': sb.append('\\'); break;
-                        case '/': sb.append('/'); break;
-                        case 'b': sb.append('\b'); break;
-                        case 'f': sb.append('\f'); break;
-                        case 'n': sb.append('\n'); break;
-                        case 'r': sb.append('\r'); break;
-                        case 't': sb.append('\t'); break;
-                        case 'u':
-                            if (pos + 4 > length) throw new InvalidJsonException();
-                            int codePoint = 0;
-                            for (int i = 0; i < 4; i++) {
-                                int digit = hexDigit(input.charAt(pos++));
-                                if (digit < 0) throw new InvalidJsonException();
-                                codePoint = (codePoint << 4) | digit;
-                            }
-                            sb.append((char) codePoint);
-                            break;
-                        default:
-                            throw new InvalidJsonException();
-                    }
-                } else {
-                    sb.append(c);
-                }
-            }
-            throw new InvalidJsonException();
+        private String readRequiredString() throws InvalidJsonException {
+            String value = readString();
+            if (value == null) throw new InvalidJsonException();
+            return value;
         }
 
         private Object readLiteral(String literal, Object value) throws InvalidJsonException {
@@ -766,31 +719,5 @@ final class UpdateChecker {
             }
         }
 
-        private void skipWhitespace() {
-            while (pos < length) {
-                char c = input.charAt(pos);
-                if (c == ' ' || c == '\t' || c == '\n' || c == '\r') pos++;
-                else break;
-            }
-        }
-
-        private boolean consume(char expected) {
-            if (pos < length && input.charAt(pos) == expected) {
-                pos++;
-                return true;
-            }
-            return false;
-        }
-
-        private static boolean isDigit(char c) {
-            return c >= '0' && c <= '9';
-        }
-
-        private static int hexDigit(char c) {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
-            if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
-            return -1;
-        }
     }
 }

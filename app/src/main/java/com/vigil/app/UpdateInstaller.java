@@ -225,7 +225,7 @@ final class UpdateInstaller {
                         if (cancel.isCancelled()) {
                             return DownloadResult.failure(DownloadStatus.CANCELLED);
                         }
-                        if (isRedirectStatus(code)) {
+                        if (UpdateHttp.isRedirectStatus(code)) {
                             String location = connection.getHeaderField("Location");
                             if (location == null || location.trim().isEmpty() || hop == MAX_REDIRECTS) {
                                 return DownloadResult.failure(DownloadStatus.DOWNLOAD_FAILED);
@@ -807,24 +807,9 @@ final class UpdateInstaller {
 
     private static void configureConnection(HttpURLConnection connection, String userAgent)
             throws IOException {
-        connection.setRequestMethod("GET");
-        connection.setInstanceFollowRedirects(false);
-        connection.setUseCaches(false);
-        connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        connection.setReadTimeout(READ_TIMEOUT_MS);
-        if (userAgent != null && !userAgent.isEmpty()) {
-            connection.setRequestProperty("User-Agent", userAgent);
-        }
+        UpdateHttp.configureGetConnection(connection, userAgent, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
         connection.setRequestProperty("Accept", "application/octet-stream");
         connection.setRequestProperty("Accept-Encoding", "identity");
-    }
-
-    private static boolean isRedirectStatus(int code) {
-        return code == HttpURLConnection.HTTP_MOVED_PERM
-                || code == HttpURLConnection.HTTP_MOVED_TEMP
-                || code == HttpURLConnection.HTTP_SEE_OTHER
-                || code == 307
-                || code == 308;
     }
 
     private static String toHexLower(byte[] bytes) {

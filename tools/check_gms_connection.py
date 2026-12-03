@@ -2,19 +2,17 @@
 """Compare the real shell helper with actual Google Diagnostics on a disposable emulator."""
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-from _smoke_common import dump_ui_nodes
+from _smoke_common import dump_ui_nodes, run_adb
 
 lines = []
 
 
 def adb(*args):
-    return subprocess.check_output(['adb', 'shell', shlex.join(args)], text=True,
-                                   stderr=subprocess.STDOUT, timeout=25).strip()
+    return run_adb(*args, timeout=25, shell_only=True)
 
 
 def launch_diagnostics():

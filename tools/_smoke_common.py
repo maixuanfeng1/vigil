@@ -1,8 +1,53 @@
 """Shared helpers for disposable-emulator UI smoke tests."""
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+
+
+def run_adb(*args, timeout=25, shell_only=False):
+    """Run an adb command, safely shell-quoting remote shell arguments."""
+    if shell_only:
+        cmd = ['adb', 'shell', shlex.join(args)]
+    else:
+        if args and args[0] == 'shell' and len(args) > 1:
+            args = ('shell', shlex.join(args[1:]))
+        cmd = ['adb', *args]
+    return subprocess.check_output(
+        cmd,
+        text=True,
+        stderr=subprocess.STDOUT,
+        timeout=timeout,
+    ).strip()
+
+
+def tap_node(adb_fn, node):
+    """Tap the center of a parsed uiautomator XML node."""
+    bounds = list(map(int, re.findall(r'\d+', node.get('bounds', ''))))
+    assert len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1], node.attrib
+    adb_fn('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+
+
+def wait_until(probe, description, timeout=30, interval=1, on_success=None, ignore_errors=()):
+    """Poll probe until truthy or timeout expires."""
+    deadline = time.monotonic() + timeout
+    last_error = None
+    while time.monotonic() < deadline:
+        try:
+            value = probe()
+            if value:
+                if on_success is not None:
+                    on_success(description)
+                return value
+            last_error = None
+        except ignore_errors as error:
+            last_error = error
+        time.sleep(interval)
+    if last_error is not None:
+        raise AssertionError(f'{description} timed out (last error: {last_error})')
+    raise AssertionError(description + ' timed out')
 
 
 def dump_ui_nodes(adb_fn, remote_path, local_artifact=None, retries=3, shell_prefix=True):
