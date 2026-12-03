@@ -99,6 +99,7 @@
     <string name="direct_grant_ready">Ready · works without Shizuku or debugging</string>
     <string name="direct_grant_ready_restricted_warning">Ready · restricted settings still blocked; OEM sync may revoke access later</string>
     <string name="direct_grant_missing">Not granted · grant once via Shizuku or ADB for automatic FCM and lock checks</string>
+    <string name="direct_grant_missing_no_shizuku">Not granted · Shizuku not detected; grant once via ADB or install Shizuku first</string>
     <string name="direct_evidence">Read source: app diagnostic permissions</string>
     <string name="adb_grant_title">Grant via ADB</string>
     <string name="adb_grant_guide">No Shizuku required. Connect your phone to a computer with USB debugging enabled and run these commands. You can turn off debugging afterward; grants usually survive reboots and same-signature updates.</string>
@@ -108,6 +109,8 @@
     <string name="adb_grant_copy_failed">Could not copy to clipboard. Press and hold the commands to copy manually.</string>
     <string name="shizuku_connecting">Connecting…</string>
     <string name="shizuku_open_failed">Open Shizuku and start its service</string>
+    <string name="shizuku_not_installed_title">Shizuku not detected</string>
+    <string name="shizuku_not_installed_message">Shizuku wasn’t detected for this user. Grant diagnostic access once via ADB, or install and start Shizuku and try again.</string>
     <string name="shizuku_grant_title">Grant via Shizuku</string>
     <string name="shizuku_grant_done">App diagnostic access is ready</string>
     <string name="shizuku_grant_working">Granting access…</string>

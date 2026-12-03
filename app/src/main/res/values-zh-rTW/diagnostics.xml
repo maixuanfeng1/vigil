@@ -98,6 +98,7 @@
     <string name="direct_grant_ready">已就緒 · 無需執行 Shizuku 或開啟偵錯</string>
     <string name="direct_grant_ready_restricted_warning">已就緒 · 受限設定未放行，系統巡檢可能會收回權限</string>
     <string name="direct_grant_missing">未授權 · 透過 Shizuku 或電腦 ADB 授權一次即可自動檢測</string>
+    <string name="direct_grant_missing_no_shizuku">未授權 · 未偵測到 Shizuku，可透過電腦 ADB 授權一次，或先安裝 Shizuku</string>
     <string name="direct_evidence">讀取來源：應用程式自身診斷權限</string>
     <string name="adb_grant_title">透過電腦 ADB 授權</string>
     <string name="adb_grant_guide">無需安裝 Shizuku。將手機連線至電腦並開啟 USB 偵錯，在終端機執行以下命令。授權後即可關閉偵錯，重新啟動或同簽章更新後通常會保留。</string>
@@ -107,6 +108,8 @@
     <string name="adb_grant_copy_failed">無法複製到剪貼簿，請長按上方命令手動複製。</string>
     <string name="shizuku_connecting">連線中…</string>
     <string name="shizuku_open_failed">請開啟 Shizuku 並啟動服務</string>
+    <string name="shizuku_not_installed_title">未偵測到 Shizuku</string>
+    <string name="shizuku_not_installed_message">目前使用者下未偵測到 Shizuku。可直接透過電腦 ADB 完成一次性診斷授權，或安裝並啟動 Shizuku 後再試。</string>
     <string name="shizuku_grant_title">透過 Shizuku 授權</string>
     <string name="shizuku_grant_done">獨立診斷權限已就緒</string>
     <string name="shizuku_grant_working">授權中…</string>

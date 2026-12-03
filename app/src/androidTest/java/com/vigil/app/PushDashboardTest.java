@@ -186,6 +186,85 @@ public class PushDashboardTest {
   assertTrue("ADB grant dialog reference should clear on dismiss", Boolean.TRUE.equals(dialogCleared.get()));
   assertEquals(expected, copied.get());
  }
+ @Test public void shizukuGrantGuidesToAdbWhenShizukuIsNotInstalled() throws Exception {
+  assertTrue("Package check must detect an actually installed package",
+      ShizukuBridge.isPackageInstalled(c, c.getPackageName()));
+  assertFalse("Package check must reject an absent package",
+      ShizukuBridge.isPackageInstalled(c, "com.vigil.app.nonexistent"));
+  assertFalse("Test device must not have Shizuku installed", ShizukuBridge.isInstalled(c));
+  Field installedField = MainActivity.class.getDeclaredField("shizukuInstalled");
+  Field binderAliveField = ShizukuBridge.class.getDeclaredField("binderAlive");
+  installedField.setAccessible(true);
+  binderAliveField.setAccessible(true);
+  boolean binderBefore = binderAliveField.getBoolean(null);
+  in.runOnMainSync(() -> activity.selectTab(R.id.nav_settings));
+  awaitViewShown(activity, R.id.shizukuGrantBtn);
+  try {
+   in.runOnMainSync(() -> {
+    assertEquals(c.getString(R.string.direct_grant_missing_no_shizuku),
+        ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
+    activity.ui(R.id.shizukuGrantBtn).performClick();
+    assertFalse(DiagnosticPreferences.enhanced(c));
+    assertNotNull(activity.activeShizukuMissingDialog);
+    assertTrue(activity.activeShizukuMissingDialog.isShowing());
+    TextView messageView = activity.activeShizukuMissingDialog.findViewById(android.R.id.message);
+    assertNotNull(messageView);
+    assertEquals(c.getString(R.string.shizuku_not_installed_message), messageView.getText().toString());
+    Button adbButton = activity.activeShizukuMissingDialog.getButton(DialogInterface.BUTTON_POSITIVE);
+    assertNotNull(adbButton);
+    assertEquals(c.getString(R.string.adb_grant_title), adbButton.getText().toString());
+    adbButton.performClick();
+   });
+   in.waitForIdleSync();
+   in.runOnMainSync(() -> {
+    assertNull("Missing-Shizuku dialog reference should clear on transition", activity.activeShizukuMissingDialog);
+    assertNotNull("Positive action should open ADB grant dialog", activity.activeAdbGrantDialog);
+    assertTrue(activity.activeAdbGrantDialog.isShowing());
+    activity.activeAdbGrantDialog.dismiss();
+   });
+   in.waitForIdleSync();
+   in.runOnMainSync(() -> {
+    assertNull(activity.activeAdbGrantDialog);
+    activity.showShizukuNotInstalledDialog();
+    assertNotNull(activity.activeShizukuMissingDialog);
+    assertTrue(activity.activeShizukuMissingDialog.isShowing());
+    try {
+     binderAliveField.setBoolean(null, true);
+    } catch (IllegalAccessException e) {
+     throw new AssertionError(e);
+    }
+    activity.renderEnhanced(new EnhancedStatus.Snapshot(
+        EnhancedStatus.Access.DISABLED, EnhancedStatus.Result.NOT_CHECKED, 0, 0));
+    assertEquals(c.getString(R.string.direct_grant_missing),
+        ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
+   });
+   in.waitForIdleSync();
+   in.runOnMainSync(() -> {
+    assertNull("Stale missing-Shizuku dialog should dismiss once Shizuku binder arrives",
+        activity.activeShizukuMissingDialog);
+    try {
+     binderAliveField.setBoolean(null, false);
+     installedField.setBoolean(activity, true);
+    } catch (IllegalAccessException e) {
+     throw new AssertionError(e);
+    }
+    activity.renderEnhanced(new EnhancedStatus.Snapshot(
+        EnhancedStatus.Access.DISABLED, EnhancedStatus.Result.NOT_CHECKED, 0, 0));
+    assertEquals(c.getString(R.string.direct_grant_missing),
+        ((TextView) activity.ui(R.id.directGrantText)).getText().toString());
+   });
+  } finally {
+   in.runOnMainSync(() -> {
+    if (activity.activeShizukuMissingDialog != null) activity.activeShizukuMissingDialog.dismiss();
+    if (activity.activeAdbGrantDialog != null) activity.activeAdbGrantDialog.dismiss();
+    try {
+     installedField.setBoolean(activity, false);
+     binderAliveField.setBoolean(null, binderBefore);
+    } catch (IllegalAccessException ignored) { }
+   });
+   in.waitForIdleSync();
+  }
+ }
  @Test public void upgradeRemovesManualRecordsButPreservesUserPreferences() {
   Set<String> chosen=new HashSet<>(Arrays.asList("com.example.chat"));
   DiagnosticPreferences.selected(c,chosen);

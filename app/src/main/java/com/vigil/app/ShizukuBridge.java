@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -14,6 +15,7 @@ import rikka.shizuku.Shizuku;
 
 /** Owns the authorized helper binding for the lifetime of the application process. */
 public final class ShizukuBridge {
+    static final String MANAGER_PACKAGE = "moe.shizuku.privileged.api";
     private static final int REQUEST_CODE = 426;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final CopyOnWriteArraySet<Runnable> LISTENERS = new CopyOnWriteArraySet<>();
@@ -24,6 +26,7 @@ public final class ShizukuBridge {
     private static boolean requestingPermission;
     private static boolean initialized;
     private static boolean automaticRebindUsed;
+    private static volatile boolean binderAlive;
     private static final Runnable BIND_TIMEOUT = () -> {
         binding = false;
         changed();
@@ -59,10 +62,15 @@ public final class ShizukuBridge {
                 .daemon(false).processNameSuffix("settings").debuggable(false)
                 .version(BuildConfig.VERSION_CODE);
         Shizuku.addBinderReceivedListenerSticky(() -> MAIN.post(() -> {
+            binderAlive = true;
             automaticRebindUsed = false;
             connect();
+            changed();
         }));
-        Shizuku.addBinderDeadListener(() -> MAIN.post(ShizukuBridge::disconnected));
+        Shizuku.addBinderDeadListener(() -> MAIN.post(() -> {
+            binderAlive = false;
+            disconnected();
+        }));
         Shizuku.addRequestPermissionResultListener((requestCode, grantResult) -> {
             if (requestCode == REQUEST_CODE) MAIN.post(() -> {
                 requestingPermission = false;
@@ -96,6 +104,31 @@ public final class ShizukuBridge {
 
     public static boolean isRunning() {
         try { return Shizuku.pingBinder(); } catch (RuntimeException e) { return false; }
+    }
+
+    static boolean isBinderAlive() {
+        return binderAlive;
+    }
+
+    static boolean isInstalled(Context context) {
+        return isPackageInstalled(context, MANAGER_PACKAGE);
+    }
+
+    @SuppressWarnings("deprecation")
+    static boolean isPackageInstalled(Context context, String packageName) {
+        if (context == null || packageName == null || packageName.isEmpty()) return false;
+        try {
+            PackageManager pm = context.getPackageManager();
+            if (pm == null) return false;
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0));
+            } else {
+                pm.getPackageInfo(packageName, 0);
+            }
+            return true;
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     public static boolean isAuthorized() {

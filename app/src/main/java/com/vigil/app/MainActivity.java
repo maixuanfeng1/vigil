@@ -44,10 +44,12 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView list;
     AppListAdapter appAdapter;
     AlertDialog shizukuConsentDialog;
+    AlertDialog activeShizukuMissingDialog;
     AlertDialog activeAdbGrantDialog;
     AlertDialog activeLockHelpDialog;
     BottomSheetDialog activeAppSheet;
     private String activeSheetPackage;
+    private boolean shizukuInstalled;
     private volatile boolean scanning;
     private boolean scanPending;
     private boolean grantingDiagnosticAccess;
@@ -247,6 +249,7 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.about_entry_summary, getString(R.string.app_name), BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
         ui(R.id.aboutCard).setOnClickListener(v -> startActivity(new Intent(this, AboutActivity.class)));
         PushRuntime.start(this);
+        shizukuInstalled = ShizukuBridge.isInstalled(this);
         renderConnection();
         renderWatchedSummary();
         handleLaunchActions();
@@ -286,6 +289,7 @@ public class MainActivity extends AppCompatActivity {
         if (appsLoaded || !rows.isEmpty()) renderApps();
         requestAppRefresh();
         if (DiagnosticPreferences.enhanced(this)) ShizukuBridge.connect();
+        shizukuInstalled = ShizukuBridge.isInstalled(this);
         if (ShizukuBridge.isRequestingPermission()) {
             connectionHandler.removeCallbacks(stalePermissionCheck);
             connectionHandler.postDelayed(stalePermissionCheck, 1500L);
@@ -312,6 +316,11 @@ public class MainActivity extends AppCompatActivity {
             shizukuConsentDialog.dismiss();
             shizukuConsentDialog = null;
         }
+        if (activeShizukuMissingDialog != null) {
+            activeShizukuMissingDialog.setOnDismissListener(null);
+            activeShizukuMissingDialog.dismiss();
+            activeShizukuMissingDialog = null;
+        }
         if (activeAdbGrantDialog != null) {
             activeAdbGrantDialog.setOnDismissListener(null);
             activeAdbGrantDialog.dismiss();
@@ -335,8 +344,16 @@ public class MainActivity extends AppCompatActivity {
         PushRuntime.remove(stateListener); worker.shutdownNow(); super.onDestroy();
     }
     private void openShizuku() {
+        boolean wasInstalled = shizukuInstalled;
+        shizukuInstalled = ShizukuBridge.isInstalled(this);
+        if (!shizukuInstalled) {
+            if (wasInstalled) renderConnection();
+            showShizukuNotInstalledDialog();
+            return;
+        }
+        if (!wasInstalled) renderConnection();
         try {
-            Intent intent = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+            Intent intent = getPackageManager().getLaunchIntentForPackage(ShizukuBridge.MANAGER_PACKAGE);
             if (intent != null) { startActivity(intent); return; }
         } catch (RuntimeException ignored) { }
         message(getString(R.string.shizuku_open_failed));
@@ -408,9 +425,14 @@ public class MainActivity extends AppCompatActivity {
         }
         boolean ownAccess = DirectGmsAccess.isReady(this);
         boolean restrictedDenied = ownAccess && DirectGmsAccess.isRestrictedSettingsDenied(this);
+        boolean shizukuAvailable = !ownAccess && (shizukuInstalled || ShizukuBridge.isBinderAlive());
+        if ((ownAccess || shizukuAvailable) &&
+                activeShizukuMissingDialog != null && activeShizukuMissingDialog.isShowing()) {
+            activeShizukuMissingDialog.dismiss();
+        }
         set(R.id.directGrantText, getString(ownAccess
                 ? (restrictedDenied ? R.string.direct_grant_ready_restricted_warning : R.string.direct_grant_ready)
-                : R.string.direct_grant_missing));
+                : (shizukuAvailable ? R.string.direct_grant_missing : R.string.direct_grant_missing_no_shizuku)));
         MaterialButton grant = ui(R.id.shizukuGrantBtn);
         boolean preparing = (temporaryShizukuSetup || awaitingShizukuConsent) &&
                 (ShizukuBridge.isConnecting() || ShizukuBridge.isRequestingPermission());
@@ -424,6 +446,7 @@ public class MainActivity extends AppCompatActivity {
     }
     void refreshDiagnosticGrantState() {
         if (isFinishing() || isDestroyed()) return;
+        shizukuInstalled = ShizukuBridge.isInstalled(this);
         if (DirectGmsAccess.isReady(this)) {
             EnhancedStatus.Snapshot snapshot = EnhancedRuntime.snapshot(this);
             if (snapshot.currentResult(SystemClock.elapsedRealtime()) == EnhancedStatus.Result.NOT_CHECKED) {
@@ -451,6 +474,9 @@ public class MainActivity extends AppCompatActivity {
         if (DirectGmsAccess.isReady(this) && !DirectGmsAccess.isRestrictedSettingsDenied(this)) {
             refreshDiagnosticGrantState();
             return;
+        }
+        if (activeShizukuMissingDialog != null && activeShizukuMissingDialog.isShowing()) {
+            activeShizukuMissingDialog.dismiss();
         }
         if (activeAdbGrantDialog != null && activeAdbGrantDialog.isShowing()) {
             activeAdbGrantDialog.dismiss();
@@ -493,6 +519,29 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+    void showShizukuNotInstalledDialog() {
+        if (isFinishing() || isDestroyed() || grantingDiagnosticAccess || temporaryShizukuSetup || awaitingShizukuConsent) {
+            return;
+        }
+        if (DirectGmsAccess.isReady(this)) {
+            refreshDiagnosticGrantState();
+            return;
+        }
+        if (activeShizukuMissingDialog != null && activeShizukuMissingDialog.isShowing()) {
+            activeShizukuMissingDialog.dismiss();
+        }
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.shizuku_not_installed_title)
+                .setMessage(R.string.shizuku_not_installed_message)
+                .setPositiveButton(R.string.adb_grant_title, (d, which) -> showAdbGrantDialog())
+                .setNegativeButton(R.string.about_close_action, null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (activeShizukuMissingDialog == dialog) activeShizukuMissingDialog = null;
+        });
+        activeShizukuMissingDialog = dialog;
+        dialog.show();
     }
     void showShizukuGrant() {
         if (grantingDiagnosticAccess || DirectGmsAccess.isReady(this)) return;
@@ -540,6 +589,9 @@ public class MainActivity extends AppCompatActivity {
     }
     private void presentShizukuConsentDialog() {
         if (shizukuConsentDialog != null && shizukuConsentDialog.isShowing()) return;
+        if (activeShizukuMissingDialog != null && activeShizukuMissingDialog.isShowing()) {
+            activeShizukuMissingDialog.dismiss();
+        }
         if (activeAdbGrantDialog != null && activeAdbGrantDialog.isShowing()) {
             activeAdbGrantDialog.dismiss();
         }
