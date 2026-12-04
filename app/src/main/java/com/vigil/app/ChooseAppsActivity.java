@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Full-screen Material 3 app picker with instant persistence and stable pinned ordering so
@@ -50,11 +51,13 @@ public class ChooseAppsActivity extends AppCompatActivity {
         return thread;
     });
     private Future<?> activeLoad;
-    private int loadGeneration;
+    private final AtomicInteger loadGeneration = new AtomicInteger();
 
     private List<FcmAppScanner.AppEntry> catalog = Collections.emptyList();
     private boolean catalogLoaded;
     private boolean loadFailed;
+    private boolean usingTestCatalog;
+    private boolean refreshOnResume;
     private Set<String> workingSelected = new HashSet<>();
     private Set<String> pinnedSelected = new HashSet<>();
     private AppPickerFilter.Mode filterMode = AppPickerFilter.Mode.ALL;
@@ -119,9 +122,7 @@ public class ChooseAppsActivity extends AppCompatActivity {
         recycler.setSaveEnabled(false);
         recycler.setItemAnimator(null);
         adapter = new AppPickerAdapter(this, (packageName, checked) -> {
-            if (checked) workingSelected.add(packageName);
-            else workingSelected.remove(packageName);
-            DiagnosticPreferences.selected(this, workingSelected);
+            workingSelected = DiagnosticPreferences.setSelected(this, packageName, checked);
             renderPicker();
         });
         recycler.setAdapter(adapter);
@@ -177,10 +178,22 @@ public class ChooseAppsActivity extends AppCompatActivity {
         }
         if (loadFailed) {
             loadFailed = false;
+            refreshOnResume = false;
             catalogLoaded = false;
             renderPicker();
             loadCatalog();
+        } else if (refreshOnResume && !usingTestCatalog) {
+            refreshOnResume = false;
+            loadCatalog();
         }
+    }
+
+    @Override
+    protected void onStop() {
+        if (!usingTestCatalog) {
+            refreshOnResume = true;
+        }
+        super.onStop();
     }
 
     @Override
@@ -200,7 +213,7 @@ public class ChooseAppsActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        loadGeneration++;
+        loadGeneration.incrementAndGet();
         if (activeLoad != null) {
             activeLoad.cancel(true);
             activeLoad = null;
@@ -214,7 +227,7 @@ public class ChooseAppsActivity extends AppCompatActivity {
     }
 
     void setCatalogForTest(List<FcmAppScanner.AppEntry> entries) {
-        loadGeneration++;
+        loadGeneration.incrementAndGet();
         if (activeLoad != null) {
             activeLoad.cancel(true);
             activeLoad = null;
@@ -222,6 +235,8 @@ public class ChooseAppsActivity extends AppCompatActivity {
         catalog = entries == null ? Collections.emptyList() : new ArrayList<>(entries);
         catalogLoaded = true;
         loadFailed = false;
+        usingTestCatalog = true;
+        refreshOnResume = false;
         workingSelected = DiagnosticPreferences.selected(this);
         pinnedSelected = new HashSet<>(workingSelected);
         renderPicker();
@@ -229,25 +244,46 @@ public class ChooseAppsActivity extends AppCompatActivity {
 
     private void loadCatalog() {
         if (loader.isShutdown()) return;
-        final int gen = ++loadGeneration;
+        final int gen = loadGeneration.incrementAndGet();
         final Context app = getApplicationContext();
         activeLoad = loader.submit(() -> {
             List<FcmAppScanner.AppEntry> found;
+            Set<String> removed = Collections.emptySet();
             boolean failed = false;
             try {
-                found = FcmAppScanner.scanAll(app);
+                FcmAppScanner.ScanWithPruneResult scan = FcmAppScanner.scanAllAndPruneSelected(
+                        app,
+                        () -> gen == loadGeneration.get() && !isFinishing() && !isDestroyed()
+                                && !Thread.currentThread().isInterrupted());
+                found = scan.apps;
+                removed = scan.removedSelected;
             } catch (RuntimeException e) {
                 Log.w("VigilAppPicker", "Failed to scan installed apps", e);
                 found = Collections.emptyList();
                 failed = true;
             }
             final List<FcmAppScanner.AppEntry> result = found;
+            final Set<String> removedSelected = removed;
             final boolean didFail = failed;
             runOnUiThread(() -> {
-                if (gen != loadGeneration || isFinishing() || isDestroyed()) return;
+                if (gen != loadGeneration.get() || isFinishing() || isDestroyed()) return;
                 catalog = result;
                 catalogLoaded = true;
                 loadFailed = didFail;
+                if (!didFail) {
+                    workingSelected = DiagnosticPreferences.selected(this);
+                    if (!removedSelected.isEmpty()) {
+                        pinnedSelected.removeAll(removedSelected);
+                    }
+                    if (!pinnedSelected.isEmpty()) {
+                        Set<String> installedInCatalog = new HashSet<>(result.size());
+                        for (FcmAppScanner.AppEntry entry : result) {
+                            installedInCatalog.add(entry.packageName);
+                        }
+                        pinnedSelected.removeIf(
+                                pkg -> !workingSelected.contains(pkg) && !installedInCatalog.contains(pkg));
+                    }
+                }
                 renderPicker();
             });
         });

@@ -758,7 +758,8 @@ public class MainActivity extends AppCompatActivity {
         PushRuntime.AppPolicy policy = PushRuntime.appPolicy;
         worker.execute(() -> {
           try {
-            List<FcmAppScanner.AppEntry> found = FcmAppScanner.scanAll(this);
+            List<FcmAppScanner.AppEntry> found = FcmAppScanner.scanAllAndPruneSelected(
+                    this, () -> !isDestroyed() && !Thread.currentThread().isInterrupted()).apps;
             String list = policy.whitelist();
             Set<String> packages = list == null ? null : PackageList.parse(list);
             List<AppDiagnostics> result = new ArrayList<>();
@@ -902,14 +903,6 @@ public class MainActivity extends AppCompatActivity {
         ((TextView) sheet.findViewById(R.id.detailAppTitle)).setText(row.app.label);
         ((TextView) sheet.findViewById(R.id.detailAppPackage)).setText(row.app.packageName);
 
-        MaterialButton watchBtn = sheet.findViewById(R.id.detailWatchBtn);
-        watchBtn.setOnClickListener(v -> {
-            Set<String> selected = DiagnosticPreferences.selected(this);
-            if (!selected.remove(row.app.packageName)) selected.add(row.app.packageName);
-            DiagnosticPreferences.selected(this, selected);
-            renderApps();
-        });
-
         bindAppSheetDetails(sheet, row, DiagnosticPreferences.selected(this));
 
         sheet.findViewById(R.id.detailOpenSettingsBtn).setOnClickListener(
@@ -950,7 +943,12 @@ public class MainActivity extends AppCompatActivity {
     private void bindAppSheetDetails(View sheet, AppDiagnostics row, Set<String> chosen) {
         MaterialButton watchBtn = sheet.findViewById(R.id.detailWatchBtn);
         if (watchBtn != null) {
-            watchBtn.setText(chosen.contains(row.app.packageName) ? R.string.unwatch_this_app : R.string.watch_this_app);
+            boolean currentlyWatched = chosen.contains(row.app.packageName);
+            watchBtn.setText(currentlyWatched ? R.string.unwatch_this_app : R.string.watch_this_app);
+            watchBtn.setOnClickListener(v -> {
+                DiagnosticPreferences.setSelected(this, row.app.packageName, !currentlyWatched);
+                renderApps();
+            });
         }
         int errorColor = MaterialColors.getColor(sheet, androidx.appcompat.R.attr.colorError);
         int titleColor = MaterialColors.getColor(sheet, com.google.android.material.R.attr.colorOnSurface);

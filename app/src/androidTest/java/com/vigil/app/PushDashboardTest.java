@@ -1349,6 +1349,136 @@ public class PushDashboardTest {
    } catch (Exception e) { throw new AssertionError(e); }
   });
  }
+ @Test public void prunesUninstalledWatchedPackagesDuringScanAndSyncsHomeSummary() {
+  List<FcmAppScanner.AppEntry> installed = FcmAppScanner.scanAll(c);
+  assertFalse("Expected at least one installed app for prune test", installed.isEmpty());
+  final String realPkg = installed.get(0).packageName;
+  final String ghostPkg = "com.vigil.test.uninstalled.pkg";
+
+  DiagnosticPreferences.selected(c, new HashSet<>(Arrays.asList(realPkg, ghostPkg)));
+  in.runOnMainSync(() -> {
+   activity.selectTab(R.id.nav_apps);
+   activity.ui(R.id.scanFcmAppsBtn).performClick();
+  });
+  awaitApps(activity);
+  in.waitForIdleSync();
+  in.runOnMainSync(() -> {
+   assertEquals(Collections.singleton(realPkg), DiagnosticPreferences.selected(c));
+   assertEquals(1, activity.appAdapter.getItemCount());
+   assertEquals(realPkg, activity.appAdapter.row(0).app.packageName);
+   assertEquals(c.getString(R.string.watched_health_counts, 1, 1),
+       ((TextView) activity.ui(R.id.appsSummaryBody)).getText().toString());
+   assertEquals(c.getString(R.string.view_watched_apps),
+       ((TextView) activity.ui(R.id.appsSummaryActionText)).getText().toString());
+  });
+
+  DiagnosticPreferences.selected(c, Collections.singleton(ghostPkg));
+  in.runOnMainSync(() -> activity.ui(R.id.scanFcmAppsBtn).performClick());
+  awaitApps(activity);
+  in.waitForIdleSync();
+  in.runOnMainSync(() -> {
+   assertTrue(DiagnosticPreferences.selected(c).isEmpty());
+   assertEquals(0, activity.appAdapter.getItemCount());
+   assertEquals(c.getString(R.string.no_chosen),
+       ((TextView) activity.ui(R.id.appsSummaryBody)).getText().toString());
+   assertEquals(c.getString(R.string.choose_apps),
+       ((TextView) activity.ui(R.id.appsSummaryActionText)).getText().toString());
+  });
+
+  // Clicking "Unwatch" after a concurrent prune must stay idempotent and never re-add the package.
+  in.runOnMainSync(() -> {
+   DiagnosticPreferences.selected(c, Collections.singleton(realPkg));
+   activity.renderApps();
+   assertEquals(1, activity.appAdapter.getItemCount());
+   activity.showApp(activity.appAdapter.row(0));
+   assertNotNull(activity.activeAppSheet);
+   assertTrue(activity.activeAppSheet.isShowing());
+   DiagnosticPreferences.removeSelected(c, Collections.singleton(realPkg));
+   View watchBtn = activity.activeAppSheet.findViewById(R.id.detailWatchBtn);
+   assertEquals(c.getString(R.string.unwatch_this_app), ((TextView) watchBtn).getText().toString());
+   watchBtn.performClick();
+   assertFalse(DiagnosticPreferences.selected(c).contains(realPkg));
+   activity.activeAppSheet.dismiss();
+  });
+ }
+ @Test public void pickerPrunesUninstalledWatchedPackagesAndAtomicTogglePreservesCleanSet() {
+  List<FcmAppScanner.AppEntry> installed = FcmAppScanner.scanAll(c);
+  assertFalse("Expected at least one installed app for picker prune test", installed.isEmpty());
+  final String realPkg = installed.get(0).packageName;
+  final String ghostPkg = "com.vigil.test.uninstalled.picker";
+
+  Instrumentation.ActivityMonitor monitor = in.addMonitor(ChooseAppsActivity.class.getName(), null, false);
+  ChooseAppsActivity picker = null;
+  try {
+   DiagnosticPreferences.selected(c, new HashSet<>(Arrays.asList(realPkg, ghostPkg)));
+   in.runOnMainSync(() -> {
+    activity.selectTab(R.id.nav_apps);
+    activity.ui(R.id.chooseAppsBtn).performClick();
+   });
+   Activity launched = in.waitForMonitorWithTimeout(monitor, 10000);
+   assertTrue("Expected ChooseAppsActivity to open", launched instanceof ChooseAppsActivity);
+   picker = (ChooseAppsActivity) launched;
+   awaitPickerCatalog(picker);
+
+   final ChooseAppsActivity livePicker = picker;
+   in.runOnMainSync(() -> {
+    assertEquals(Collections.singleton(realPkg), DiagnosticPreferences.selected(c));
+    com.google.android.material.chip.Chip selectedChip = livePicker.ui(R.id.filterSelectedChip);
+    assertEquals(c.getString(R.string.filter_selected, 1), selectedChip.getText().toString());
+    EditText search = livePicker.ui(R.id.pickerSearchInput);
+    search.setText(realPkg);
+   });
+   awaitPickerRowMounted(livePicker, "picker:" + realPkg);
+   in.runOnMainSync(() -> {
+    androidx.recyclerview.widget.RecyclerView recycler = livePicker.ui(R.id.pickerRecycler);
+    View mountedRow = recycler.findViewWithTag("picker:" + realPkg);
+    assertNotNull("Expected mounted row for real installed app", mountedRow);
+    mountedRow.performClick();
+    assertTrue(DiagnosticPreferences.selected(c).isEmpty());
+   });
+   awaitPickerRowMounted(livePicker, "picker:" + realPkg);
+   in.runOnMainSync(() -> {
+    androidx.recyclerview.widget.RecyclerView recycler = livePicker.ui(R.id.pickerRecycler);
+    View mountedRow = recycler.findViewWithTag("picker:" + realPkg);
+    assertNotNull("Expected mounted row to remain available for undo", mountedRow);
+    mountedRow.performClick();
+    assertEquals(Collections.singleton(realPkg), DiagnosticPreferences.selected(c));
+   });
+  } finally {
+   in.removeMonitor(monitor);
+   if (picker != null) {
+    final ChooseAppsActivity toClose = picker;
+    in.runOnMainSync(() -> {
+     if (!toClose.isFinishing() && !toClose.isDestroyed()) toClose.finish();
+    });
+    in.waitForIdleSync();
+   }
+  }
+ }
+ static void awaitPickerRowMounted(ChooseAppsActivity picker, String tag) {
+  Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+  final boolean[] state = {false, false};
+  long deadline = android.os.SystemClock.elapsedRealtime() + 10_000L;
+  while (android.os.SystemClock.elapsedRealtime() < deadline) {
+   instrumentation.runOnMainSync(() -> {
+    state[1] = picker.isFinishing() || picker.isDestroyed();
+    if (state[1]) {
+     state[0] = false;
+     return;
+    }
+    androidx.recyclerview.widget.RecyclerView recycler = picker.ui(R.id.pickerRecycler);
+    View row = recycler == null ? null : recycler.findViewWithTag(tag);
+    state[0] = row != null && row.isShown() && row.getWidth() > 0 && row.getHeight() > 0;
+   });
+   if (state[1]) throw new AssertionError("ChooseAppsActivity finished before row mounted: " + tag);
+   if (state[0]) {
+    instrumentation.waitForIdleSync();
+    return;
+   }
+   android.os.SystemClock.sleep(50);
+  }
+  throw new AssertionError("Picker row did not mount: " + tag);
+ }
  private static Set<String> collectTexts(View root) {
   Set<String> texts = new HashSet<>();
   if (root instanceof TextView) {

@@ -10,6 +10,7 @@ import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.os.SystemClock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -18,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 
 /**
  * Best-effort detector for installed apps that declare standard FCM/GCM receive
@@ -57,6 +59,10 @@ public final class FcmAppScanner {
         AppIconCache.clear();
     }
 
+    static void invalidateCatalogOnly() {
+        REVISION.incrementAndGet();
+    }
+
     /** Cache only component/label metadata. Per-app permissions and policy are read anew on resume. */
     public static synchronized List<AppEntry> scanAll(Context context) {
         long revision = REVISION.get();
@@ -73,6 +79,104 @@ public final class FcmAppScanner {
         cached = readable ? found : null;
         cachedRevision = revision; cachedLocale = locale; cachedAt = SystemClock.elapsedRealtime();
         return found;
+    }
+
+    static final class ScanWithPruneResult {
+        final List<AppEntry> apps;
+        final Set<String> removedSelected;
+
+        ScanWithPruneResult(List<AppEntry> apps, Set<String> removedSelected) {
+            this.apps = apps;
+            this.removedSelected = removedSelected;
+        }
+    }
+
+    interface PackageExistenceCheck {
+        boolean isInstalled(String packageName);
+    }
+
+    /**
+     * Scans installed apps and prunes watched package names that are no longer installed/visible
+     * to Vigil. Invalidates the cached catalog if a newly removed watched package was still cached,
+     * and re-reads if another concurrent scan invalidated the catalog while this call was running.
+     */
+    static ScanWithPruneResult scanAllAndPruneSelected(Context context, BooleanSupplier shouldCommit) {
+        long revBefore = REVISION.get();
+        List<AppEntry> found = scanAll(context);
+        if (shouldCommit != null && !shouldCommit.getAsBoolean()) {
+            return new ScanWithPruneResult(found, Collections.emptySet());
+        }
+        Set<String> selected = DiagnosticPreferences.selected(context);
+        Set<String> uninstalled = findUninstalledPackages(context, selected);
+        if (uninstalled.isEmpty()) {
+            if (REVISION.get() != revBefore) {
+                found = scanAll(context);
+            }
+            return new ScanWithPruneResult(found, Collections.emptySet());
+        }
+        boolean cacheWasStale = containsAny(found, uninstalled);
+        if (cacheWasStale || REVISION.get() != revBefore) {
+            if (cacheWasStale) {
+                invalidateCatalogOnly();
+            }
+            found = scanAll(context);
+            for (AppEntry entry : found) {
+                uninstalled.remove(entry.packageName);
+            }
+        }
+        // Re-verify remaining candidates right before persisting to narrow any transient reinstall race.
+        if (!uninstalled.isEmpty()) {
+            uninstalled = findUninstalledPackages(context, uninstalled);
+        }
+        if (shouldCommit != null && !shouldCommit.getAsBoolean()) {
+            return new ScanWithPruneResult(found, Collections.emptySet());
+        }
+        if (!uninstalled.isEmpty()) {
+            DiagnosticPreferences.removeSelected(context, uninstalled);
+        }
+        return new ScanWithPruneResult(found, Collections.unmodifiableSet(uninstalled));
+    }
+
+    static Set<String> findUninstalledPackages(Context context, Collection<String> packages) {
+        if (packages == null || packages.isEmpty()) return Collections.emptySet();
+        PackageManager pm = context.getPackageManager();
+        PackageManager.ApplicationInfoFlags flags = PackageManager.ApplicationInfoFlags.of(0);
+        return findMissingPackages(packages, packageName -> isPackageInstalled(pm, flags, packageName));
+    }
+
+    static Set<String> findMissingPackages(Collection<String> packages, PackageExistenceCheck check) {
+        if (packages == null || packages.isEmpty()) return Collections.emptySet();
+        Set<String> missing = new LinkedHashSet<>();
+        for (String packageName : packages) {
+            if (packageName == null || packageName.isEmpty()) continue;
+            if (!check.isInstalled(packageName)) {
+                missing.add(packageName);
+            }
+        }
+        return missing;
+    }
+
+    static boolean containsAny(List<AppEntry> entries, Set<String> packageNames) {
+        if (entries == null || entries.isEmpty() || packageNames == null || packageNames.isEmpty()) {
+            return false;
+        }
+        for (AppEntry entry : entries) {
+            if (packageNames.contains(entry.packageName)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isPackageInstalled(
+            PackageManager pm, PackageManager.ApplicationInfoFlags flags, String packageName) {
+        try {
+            pm.getApplicationInfo(packageName, flags);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        } catch (RuntimeException e) {
+            // Keep the watched entry if package state cannot be verified reliably.
+            return true;
+        }
     }
 
     private static List<AppEntry> discoverAll(Context context) {
