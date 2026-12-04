@@ -3,12 +3,12 @@
   <h1>Vigil</h1>
   <p><strong>HyperOS 推送与后台状态只读体检工具——帮你快速查清通知延迟原因，并一键直达对应系统设置。</strong></p>
   <p>
-    <a href="https://github.com/maixuanfeng1/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/maixuanfeng1/vigil?style=flat-square&label=Release" alt="最新版本" /></a>
+    <a href="https://github.com/qhsailing/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/qhsailing/vigil?style=flat-square&label=Release" alt="最新版本" /></a>
     <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/maixuanfeng1/vigil?style=flat-square" alt="MIT 许可协议" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/qhsailing/vigil?style=flat-square" alt="MIT 许可协议" /></a>
   </p>
   <p>
-    <strong><a href="https://github.com/maixuanfeng1/vigil/releases/latest/download/Vigil.apk">下载最新版 APK</a></strong> ·
+    <strong><a href="https://github.com/qhsailing/vigil/releases/latest/download/Vigil.apk">下载最新版 APK</a></strong> ·
     <a href="docs/DIRECT_DIAGNOSTIC_ACCESS.md">一次性诊断授权</a> ·
     <a href="README.md">English</a> / <strong>简体中文</strong>
   </p>

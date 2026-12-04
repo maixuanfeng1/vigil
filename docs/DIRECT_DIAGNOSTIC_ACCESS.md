@@ -51,13 +51,13 @@ adb shell cmd appops set --user 0 com.vigil.app ACCESS_RESTRICTED_SETTINGS deny
 
 ## 验证范围
 
-隔离实验 [Android 17 Google APIs run 43263551987](https://github.com/maixuanfeng1/vigil/actions/runs/43263551987) 在普通应用 UID 10234 下运行，没有安装 Shizuku，也没有借用 shell 权限身份。未授权和仅 DUMP 均被系统拒绝；完整授权后，联网、断网、恢复与真实 Google Diagnostics 一致，关闭无线调试和重启后仍可读取，撤销 DUMP 后被拒绝。源码保存在实验提交 `052addfc81ea5216bb15f2f6c96d4aaa04bc954f`。
+隔离实验 [Android 17 Google APIs run 43263551987](https://github.com/qhsailing/vigil/actions/runs/43263551987) 在普通应用 UID 10234 下运行，没有安装 Shizuku，也没有借用 shell 权限身份。未授权和仅 DUMP 均被系统拒绝；完整授权后，联网、断网、恢复与真实 Google Diagnostics 一致，关闭无线调试和重启后仍可读取，撤销 DUMP 后被拒绝。源码保存在实验提交 `052addfc81ea5216bb15f2f6c96d4aaa04bc954f`。
 
 正式检查另覆盖实际压缩、非调试 APK 的首页、SystemUI 磁贴和授权撤销。Android 17 Google 模拟器结果不能证明 HyperOS 4 会采用完全相同的权限策略；仍需按 [实机检查表](HYPEROS_CHECKS.md) 核对。
 
 ## 关闭调试的受控补测
 
-[Android 17 补测 43347647380](https://github.com/maixuanfeng1/vigil/actions/runs/43347647380) 在普通应用 UID 10234 下，将 USB、无线调试及开发者选项对应的三个 Global 设置置为 0 后，DUMP 和 PACKAGE_USAGE_STATS 仍保留，自身读取返回 Connected。该实验在隔离分支使用额外的、仅用于控制实验开关的 WRITE_SECURE_SETTINGS；正式应用和授权流程都不请求或授予这项权限。它没有模拟 HyperOS 全部设置控制器，仍需手机核对厂商策略。
+[Android 17 补测 43347647380](https://github.com/qhsailing/vigil/actions/runs/43347647380) 在普通应用 UID 10234 下，将 USB、无线调试及开发者选项对应的三个 Global 设置置为 0 后，DUMP 和 PACKAGE_USAGE_STATS 仍保留，自身读取返回 Connected。该实验在隔离分支使用额外的、仅用于控制实验开关的 WRITE_SECURE_SETTINGS；正式应用和授权流程都不请求或授予这项权限。它没有模拟 HyperOS 全部设置控制器，仍需手机核对厂商策略。
 
 ## English
 

@@ -176,7 +176,7 @@
     <string name="about_update_install_failed">Could not open the system installer.</string>
     <string name="about_section_project">Project &amp; support</string>
     <string name="about_repo_title">GitHub repository</string>
-    <string name="about_repo_summary">github.com/maixuanfeng1/vigil</string>
+    <string name="about_repo_summary">github.com/qhsailing/vigil</string>
     <string name="about_releases_title">Releases &amp; changelog</string>
     <string name="about_releases_summary">Browse versions, notes, and signed APK downloads</string>
     <string name="about_issues_title">Feedback &amp; issues</string>

@@ -37,7 +37,7 @@ public class UpdateCheckerTest {
         for (int code : new int[]{403, 429}) {
             FakeConnection api = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, code);
             FakeConnection page = new FakeConnection(UpdateChecker.LATEST_RELEASE_PAGE, 302,
-                    Collections.singletonMap("Location", "/maixuanfeng1/vigil/releases/tag/v1.0.4"),
+                    Collections.singletonMap("Location", "/qhsailing/vigil/releases/tag/v1.0.4"),
                     null);
 
             UpdateChecker.Result result = releaseClient(api, page).checkLatest("1.0.3");
@@ -58,7 +58,7 @@ public class UpdateCheckerTest {
                 Collections.singletonMap("ETag", "\"old\""), "{\"tag_name\":\"v1.0.3\"}");
         FakeConnection api = new FakeConnection(UpdateChecker.LATEST_RELEASE_API, 403);
         FakeConnection page = new FakeConnection(UpdateChecker.LATEST_RELEASE_PAGE, 302,
-                Collections.singletonMap("Location", "https://example.org/maixuanfeng1/vigil/releases/tag/v1.0.4"),
+                Collections.singletonMap("Location", "https://example.org/qhsailing/vigil/releases/tag/v1.0.4"),
                 null);
         UpdateChecker.ReleaseClient client = releaseClient(first, api, page);
         assertEquals(UpdateChecker.Status.UP_TO_DATE, client.checkLatest("1.0.3").status);
@@ -101,13 +101,13 @@ public class UpdateCheckerTest {
                 + "\"name\": \"Vigil v3.9.0\","
                 + "\"draft\": false,"
                 + "\"prerelease\": false,"
-                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
-                + "\"author\": {\"login\": \"maixuanfeng1\", \"id\": 123},"
+                + "\"html_url\": \"https://github.com/qhsailing/vigil/releases/tag/v3.9.0\","
+                + "\"author\": {\"login\": \"qhsailing\", \"id\": 123},"
                 + "\"body\": \"## \\u66f4\\u65b0\\u5185\\u5bb9\\r\\n- \\u65b0\\u589e\\u5173\\u4e8e\\u9875\\u9762\","
                 + "\"assets\": ["
-                + "  {\"name\": \"checksums.txt\", \"size\": 128, \"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/checksums.txt\"},"
-                + "  {\"name\": \"other-debug.apk\", \"size\": 9999, \"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/other-debug.apk\"},"
-                + "  {\"name\": \"Vigil.apk\", \"size\": 1820400, \"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}"
+                + "  {\"name\": \"checksums.txt\", \"size\": 128, \"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.9.0/checksums.txt\"},"
+                + "  {\"name\": \"other-debug.apk\", \"size\": 9999, \"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.9.0/other-debug.apk\"},"
+                + "  {\"name\": \"Vigil.apk\", \"size\": 1820400, \"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.9.0/Vigil.apk\"}"
                 + "]"
                 + "}";
 
@@ -116,8 +116,8 @@ public class UpdateCheckerTest {
         assertNotNull(result.release);
         assertEquals("v3.9.0", result.release.tagName);
         assertEquals("Vigil v3.9.0", result.release.title);
-        assertEquals("https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0", result.release.releaseUrl);
-        assertEquals("https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk",
+        assertEquals("https://github.com/qhsailing/vigil/releases/tag/v3.9.0", result.release.releaseUrl);
+        assertEquals("https://github.com/qhsailing/vigil/releases/download/v3.9.0/Vigil.apk",
                 result.release.apkDownloadUrl);
         assertEquals(1820400L, result.release.apkSizeBytes);
         assertNull(result.release.apkSha256);
@@ -130,11 +130,11 @@ public class UpdateCheckerTest {
 
         String withAssetDigest = "{"
                 + "\"tag_name\": \"v3.9.0\","
-                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
+                + "\"html_url\": \"https://github.com/qhsailing/vigil/releases/tag/v3.9.0\","
                 + "\"body\": \"Notes\\n" + digestA + "  Vigil.apk\","
                 + "\"assets\": [{\"name\": \"Vigil.apk\", \"size\": 1820400, "
                 + "\"digest\": \"sha256:" + digestA + "\", "
-                + "\"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
+                + "\"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
                 + "}";
         UpdateChecker.Result matched = UpdateChecker.parseLatestRelease(withAssetDigest, "3.8.1");
         assertEquals(digestA, matched.release.apkSha256);
@@ -146,10 +146,10 @@ public class UpdateCheckerTest {
         longBody.append("\\n").append(digestA).append("  Vigil.apk");
         String longNotesJson = "{"
                 + "\"tag_name\": \"v3.9.0\","
-                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
+                + "\"html_url\": \"https://github.com/qhsailing/vigil/releases/tag/v3.9.0\","
                 + "\"body\": \"" + longBody + "\","
                 + "\"assets\": [{\"name\": \"Vigil.apk\", \"size\": 1820400, "
-                + "\"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
+                + "\"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
                 + "}";
         UpdateChecker.Result fromRawBody = UpdateChecker.parseLatestRelease(longNotesJson, "3.8.1");
         assertEquals(digestA, fromRawBody.release.apkSha256);
@@ -157,11 +157,11 @@ public class UpdateCheckerTest {
         // Conflicting asset digest vs body checksum disables in-app download.
         String conflictJson = "{"
                 + "\"tag_name\": \"v3.9.0\","
-                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.9.0\","
+                + "\"html_url\": \"https://github.com/qhsailing/vigil/releases/tag/v3.9.0\","
                 + "\"body\": \"" + digestB + "  Vigil.apk\","
                 + "\"assets\": [{\"name\": \"Vigil.apk\", \"size\": 1820400, "
                 + "\"digest\": \"sha256:" + digestA + "\", "
-                + "\"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
+                + "\"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.9.0/Vigil.apk\"}]"
                 + "}";
         UpdateChecker.Result conflict = UpdateChecker.parseLatestRelease(conflictJson, "3.8.1");
         assertNull(conflict.release.apkSha256);
@@ -171,16 +171,16 @@ public class UpdateCheckerTest {
     @Test public void parseLatestReleaseHandlesUpToDateAheadAndApkFallback() {
         String fallbackJson = "{"
                 + "\"tag_name\": \"v3.8.1\","
-                + "\"html_url\": \"https://github.com/maixuanfeng1/vigil/releases/tag/v3.8.1\","
-                + "\"assets\": [{\"name\": \"vigil-signed.apk\", \"size\": 1024, \"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.8.1/vigil-signed.apk\"}]"
+                + "\"html_url\": \"https://github.com/qhsailing/vigil/releases/tag/v3.8.1\","
+                + "\"assets\": [{\"name\": \"vigil-signed.apk\", \"size\": 1024, \"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.8.1/vigil-signed.apk\"}]"
                 + "}";
         UpdateChecker.Result same = UpdateChecker.parseLatestRelease(fallbackJson, "3.8.1");
         assertEquals(UpdateChecker.Status.UP_TO_DATE, same.status);
         assertNotNull(same.release);
-        assertEquals("https://github.com/maixuanfeng1/vigil/releases/download/v3.8.1/vigil-signed.apk",
+        assertEquals("https://github.com/qhsailing/vigil/releases/download/v3.8.1/vigil-signed.apk",
                 same.release.apkDownloadUrl);
 
-        String noApkJson = "{\"tag_name\": \"v3.8.0\", \"assets\": [{\"name\": \"notes.txt\", \"size\": 10, \"browser_download_url\": \"https://github.com/maixuanfeng1/vigil/releases/download/v3.8.0/notes.txt\"}]}";
+        String noApkJson = "{\"tag_name\": \"v3.8.0\", \"assets\": [{\"name\": \"notes.txt\", \"size\": 10, \"browser_download_url\": \"https://github.com/qhsailing/vigil/releases/download/v3.8.0/notes.txt\"}]}";
         UpdateChecker.Result ahead = UpdateChecker.parseLatestRelease(noApkJson, "3.8.1");
         assertEquals(UpdateChecker.Status.AHEAD_OF_LATEST, ahead.status);
         assertNotNull(ahead.release);
@@ -232,15 +232,15 @@ public class UpdateCheckerTest {
     }
 
     @Test public void urlChecksDocsRoutingAndEnvironmentSummaryBehaveSafely() {
-        assertTrue(UpdateChecker.isSafeExternalHttpsUrl("https://github.com/maixuanfeng1/vigil"));
-        assertFalse(UpdateChecker.isSafeExternalHttpsUrl("http://github.com/maixuanfeng1/vigil"));
+        assertTrue(UpdateChecker.isSafeExternalHttpsUrl("https://github.com/qhsailing/vigil"));
+        assertFalse(UpdateChecker.isSafeExternalHttpsUrl("http://github.com/qhsailing/vigil"));
         assertFalse(UpdateChecker.isSafeExternalHttpsUrl("javascript:alert(1)"));
-        assertFalse(UpdateChecker.isSafeExternalHttpsUrl("https://user:pass@github.com/maixuanfeng1/vigil"));
-        assertFalse(UpdateChecker.isSafeExternalHttpsUrl("https://github.com/maixuanfeng1/vigil bad"));
+        assertFalse(UpdateChecker.isSafeExternalHttpsUrl("https://user:pass@github.com/qhsailing/vigil"));
+        assertFalse(UpdateChecker.isSafeExternalHttpsUrl("https://github.com/qhsailing/vigil bad"));
 
-        assertTrue(UpdateChecker.isTrustedGitHubRepoUrl("https://github.com/maixuanfeng1/vigil/releases"));
+        assertTrue(UpdateChecker.isTrustedGitHubRepoUrl("https://github.com/qhsailing/vigil/releases"));
         assertFalse(UpdateChecker.isTrustedGitHubRepoUrl("https://github.com/other/repo"));
-        assertFalse(UpdateChecker.isTrustedGitHubRepoUrl("https://github.com.evil.com/maixuanfeng1/vigil"));
+        assertFalse(UpdateChecker.isTrustedGitHubRepoUrl("https://github.com.evil.com/qhsailing/vigil"));
 
         assertEquals(UpdateChecker.DOCS_URL_ZH, UpdateChecker.docsUrlForLanguage("zh-CN"));
         assertEquals(UpdateChecker.DOCS_URL_ZH, UpdateChecker.docsUrlForLanguage("zh-TW"));

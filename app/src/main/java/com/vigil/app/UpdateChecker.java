@@ -21,13 +21,13 @@ import java.util.Map;
  * bounded JSON parser, and diagnostic environment formatter.
  */
 final class UpdateChecker {
-    static final String REPO_URL = "https://github.com/maixuanfeng1/vigil";
-    static final String RELEASES_URL = "https://github.com/maixuanfeng1/vigil/releases";
-    static final String ISSUES_URL = "https://github.com/maixuanfeng1/vigil/issues";
-    static final String DOCS_URL_EN = "https://github.com/maixuanfeng1/vigil/blob/main/README.md";
-    static final String DOCS_URL_ZH = "https://github.com/maixuanfeng1/vigil/blob/main/README.zh-CN.md";
+    static final String REPO_URL = "https://github.com/qhsailing/vigil";
+    static final String RELEASES_URL = "https://github.com/qhsailing/vigil/releases";
+    static final String ISSUES_URL = "https://github.com/qhsailing/vigil/issues";
+    static final String DOCS_URL_EN = "https://github.com/qhsailing/vigil/blob/main/README.md";
+    static final String DOCS_URL_ZH = "https://github.com/qhsailing/vigil/blob/main/README.zh-CN.md";
     static final String UPSTREAM_URL = "https://github.com/ReedGAOOO/FCMGuard-HyperOS";
-    static final String LATEST_RELEASE_API = "https://api.github.com/repos/maixuanfeng1/vigil/releases/latest";
+    static final String LATEST_RELEASE_API = "https://api.github.com/repos/qhsailing/vigil/releases/latest";
     static final String LATEST_RELEASE_PAGE = RELEASES_URL + "/latest";
     static final String EXPECTED_APK_NAME = "Vigil.apk";
     static final int MAX_RESPONSE_BYTES = 262144;
@@ -36,7 +36,7 @@ final class UpdateChecker {
     private static final int MAX_JSON_DEPTH = 32;
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 8000;
-    private static final String RELEASE_TAG_PATH = "/maixuanfeng1/vigil/releases/tag/";
+    private static final String RELEASE_TAG_PATH = "/qhsailing/vigil/releases/tag/";
     private static final ReleaseClient RELEASE_CLIENT =
             new ReleaseClient(url -> (HttpURLConnection) url.openConnection());
 
@@ -436,8 +436,8 @@ final class UpdateChecker {
             int port = parsed.getPort();
             if (port != -1 && port != 443) return false;
             String path = parsed.getPath();
-            return "/maixuanfeng1/vigil".equals(path)
-                    || (path != null && path.startsWith("/maixuanfeng1/vigil/"));
+            return "/qhsailing/vigil".equals(path)
+                    || (path != null && path.startsWith("/qhsailing/vigil/"));
         } catch (MalformedURLException e) {
             return false;
         }
@@ -494,11 +494,11 @@ final class UpdateChecker {
         String lowerHost = host.toLowerCase(Locale.ROOT);
         String path = url.getPath();
         if ("api.github.com".equals(lowerHost)) {
-            return path != null && (path.startsWith("/repos/maixuanfeng1/vigil/releases")
+            return path != null && (path.startsWith("/repos/qhsailing/vigil/releases")
                     || path.startsWith("/repositories/"));
         }
         if ("github.com".equals(lowerHost)) {
-            return path != null && path.startsWith("/maixuanfeng1/vigil/");
+            return path != null && path.startsWith("/qhsailing/vigil/");
         }
         return false;
     }

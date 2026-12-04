@@ -127,7 +127,7 @@ public class ReleaseNotesMarkdownTest {
     @Test public void parsesInlineStylesLinksEscapesAndPreservesIntrawordUnderscores() {
         List<ReleaseNotesMarkdown.InlineNode> nodes = ReleaseNotesMarkdown.parseInlines(
                 "Keep PACKAGE_USAGE_STATS and aosp_atd, use *italic*, ***both***, ~~old~~, "
-                        + "`` code `tick` ``, \\*lit\\*, [Docs](https://github.com/maixuanfeng1/vigil), "
+                        + "`` code `tick` ``, \\*lit\\*, [Docs](https://github.com/qhsailing/vigil), "
                         + "and [Unsafe](javascript:alert(1)).");
 
         StringBuilder rendered = new StringBuilder();
@@ -160,7 +160,7 @@ public class ReleaseNotesMarkdownTest {
                     break;
                 case LINK:
                     sawSafeLink = true;
-                    assertEquals("https://github.com/maixuanfeng1/vigil", node.url);
+                    assertEquals("https://github.com/qhsailing/vigil", node.url);
                     rendered.append(node.children.get(0).text);
                     break;
                 default:

@@ -23,7 +23,7 @@ import static org.junit.Assert.*;
 
 public class UpdateInstallerTest {
     private static final String VALID_RELEASE_APK_URL =
-            "https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5/Vigil.apk";
+            "https://github.com/qhsailing/vigil/releases/download/v1.0.5/Vigil.apk";
     private static final String HASH_A =
             "77906bda51cfa42ed60936ce964bf8933b13bf6b93f6ad4fb57639de08911e68";
     private static final String HASH_B =
@@ -32,18 +32,18 @@ public class UpdateInstallerTest {
     @Test public void trustedDownloadUrlsAndRedirectHostsAreStrictlyValidated() throws Exception {
         assertTrue(UpdateInstaller.isTrustedReleaseDownloadUrl(VALID_RELEASE_APK_URL));
         assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl(null));
-        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("http://github.com/maixuanfeng1/vigil/releases/download/v1.0.5/Vigil.apk"));
+        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("http://github.com/qhsailing/vigil/releases/download/v1.0.5/Vigil.apk"));
         assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/other/repo/releases/download/v1.0.5/Vigil.apk"));
-        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/tag/v1.0.5"));
-        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5/notes.txt"));
-        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5/Vigil.apk?token=1"));
-        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5/../Vigil.apk"));
+        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/tag/v1.0.5"));
+        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/download/v1.0.5/notes.txt"));
+        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/download/v1.0.5/Vigil.apk?token=1"));
+        assertFalse(UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/download/v1.0.5/../Vigil.apk"));
         assertFalse("Extra nested segment must be rejected",
-                UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5/sub/Vigil.apk"));
+                UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/download/v1.0.5/sub/Vigil.apk"));
         assertFalse("Encoded slash must be rejected",
-                UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5%2fextra/Vigil.apk"));
+                UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/download/v1.0.5%2fextra/Vigil.apk"));
         assertFalse("Encoded backslash must be rejected",
-                UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/maixuanfeng1/vigil/releases/download/v1.0.5%5cextra/Vigil.apk"));
+                UpdateInstaller.isTrustedReleaseDownloadUrl("https://github.com/qhsailing/vigil/releases/download/v1.0.5%5cextra/Vigil.apk"));
 
         assertTrue(UpdateInstaller.isAllowedDownloadHop(new URL(VALID_RELEASE_APK_URL), 0));
         assertFalse(UpdateInstaller.isAllowedDownloadHop(new URL("https://release-assets.githubusercontent.com/a/Vigil.apk"), 0));

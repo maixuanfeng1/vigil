@@ -295,23 +295,23 @@ public class AboutActivityTest {
                     "v9.1.0",
                     "Vigil v9.1.0",
                     "",
-                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.1.0",
+                    "https://github.com/qhsailing/vigil/releases/tag/v9.1.0",
                     null,
                     -1L);
             UpdateChecker.ReleaseInfo missingDigestRelease = new UpdateChecker.ReleaseInfo(
                     "v9.1.5",
                     "Vigil v9.1.5",
                     "Missing checksum falls back to release page.",
-                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.1.5",
-                    "https://github.com/maixuanfeng1/vigil/releases/download/v9.1.5/Vigil.apk",
+                    "https://github.com/qhsailing/vigil/releases/tag/v9.1.5",
+                    "https://github.com/qhsailing/vigil/releases/download/v9.1.5/Vigil.apk",
                     1800000L,
                     null);
             UpdateChecker.ReleaseInfo withApkRelease = new UpdateChecker.ReleaseInfo(
                     "v9.2.0",
                     "Vigil v9.2.0",
                     "Fix push checks and add new release notes.",
-                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.2.0",
-                    "https://github.com/maixuanfeng1/vigil/releases/download/v9.2.0/Vigil.apk",
+                    "https://github.com/qhsailing/vigil/releases/tag/v9.2.0",
+                    "https://github.com/qhsailing/vigil/releases/download/v9.2.0/Vigil.apk",
                     1800000L,
                     sampleSha);
 
@@ -476,7 +476,7 @@ public class AboutActivityTest {
             StringBuilder longMarkdown = new StringBuilder();
             longMarkdown.append("## 更新内容\n\n")
                     .append("- **「选择关注应用」弹窗边界与交互优化**\n")
-                    .append("  - 优化弹窗列表高度为自适应测量（上限 `360dp`），详见 [发布说明](https://github.com/maixuanfeng1/vigil/releases)。\n");
+                    .append("  - 优化弹窗列表高度为自适应测量（上限 `360dp`），详见 [发布说明](https://github.com/qhsailing/vigil/releases)。\n");
             for (int i = 1; i <= 18; i++) {
                 longMarkdown.append("  - 第 ").append(i).append(" 项更新细节：确保长更新日志滚动时 `Vigil` 弹窗按钮完整可见。\n");
             }
@@ -489,8 +489,8 @@ public class AboutActivityTest {
                     "v9.3.0",
                     "Vigil v9.3.0",
                     longMarkdown.toString(),
-                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.3.0",
-                    "https://github.com/maixuanfeng1/vigil/releases/download/v9.3.0/Vigil.apk",
+                    "https://github.com/qhsailing/vigil/releases/tag/v9.3.0",
+                    "https://github.com/qhsailing/vigil/releases/download/v9.3.0/Vigil.apk",
                     1887436L,
                     "1222758827b34b4f7bbbe1a8d5502b4a801daaa32c5c6de5680bf6a232bced95");
 
@@ -551,7 +551,7 @@ public class AboutActivityTest {
             });
             instrumentation.waitForIdleSync();
             assertEquals(1, viewed.size());
-            assertEquals("https://github.com/maixuanfeng1/vigil/releases", viewed.get(0).getDataString());
+            assertEquals("https://github.com/qhsailing/vigil/releases", viewed.get(0).getDataString());
 
             instrumentation.runOnMainSync(() -> {
                 assertDialogButtonsUnclipped(about.activeUpdateDialog);
@@ -613,8 +613,8 @@ public class AboutActivityTest {
                     "v9.4.0",
                     "Vigil v9.4.0",
                     "In-app updater test release.",
-                    "https://github.com/maixuanfeng1/vigil/releases/tag/v9.4.0",
-                    "https://github.com/maixuanfeng1/vigil/releases/download/v9.4.0/Vigil.apk",
+                    "https://github.com/qhsailing/vigil/releases/tag/v9.4.0",
+                    "https://github.com/qhsailing/vigil/releases/download/v9.4.0/Vigil.apk",
                     1800000L,
                     stagedSha);
 
