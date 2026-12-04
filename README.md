@@ -3,12 +3,12 @@
   <h1>Vigil</h1>
   <p><strong>Read-only push and background diagnostics for HyperOS — see why notifications are delayed and jump straight to system settings.</strong></p>
   <p>
-    <a href="https://github.com/maixuanfeng1/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/maixuanfeng1/vigil?style=flat-square&label=Release" alt="Latest Release" /></a>
+    <a href="https://github.com/qhsailing/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/qhsailing/vigil?style=flat-square&label=Release" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/maixuanfeng1/vigil?style=flat-square" alt="MIT License" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/qhsailing/vigil?style=flat-square" alt="MIT License" /></a>
   </p>
   <p>
-    <strong><a href="https://github.com/maixuanfeng1/vigil/releases/latest/download/Vigil.apk">Download Latest APK</a></strong> ·
+    <strong><a href="https://github.com/qhsailing/vigil/releases/latest/download/Vigil.apk">Download Latest APK</a></strong> ·
     <a href="docs/DIRECT_DIAGNOSTIC_ACCESS.md">One-Time Setup</a> ·
     <strong>English</strong> / <a href="README.zh-CN.md">简体中文</a>
   </p>

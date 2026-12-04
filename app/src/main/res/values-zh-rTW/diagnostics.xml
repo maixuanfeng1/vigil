@@ -176,7 +176,7 @@
     <string name="about_update_install_failed">無法開啟系統安裝介面。</string>
     <string name="about_section_project">專案與支援</string>
     <string name="about_repo_title">GitHub 儲存庫</string>
-    <string name="about_repo_summary">github.com/maixuanfeng1/vigil</string>
+    <string name="about_repo_summary">github.com/qhsailing/vigil</string>
     <string name="about_releases_title">發佈版本與更新日誌</string>
     <string name="about_releases_summary">查看全部版本、更新說明與正式簽章 APK</string>
     <string name="about_issues_title">問題回報與建議</string>

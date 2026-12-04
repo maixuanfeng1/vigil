@@ -607,10 +607,10 @@ final class UpdateInstaller {
             String path = parsed.toURI().getRawPath();
             if (path == null || path.contains("..")) return false;
             String[] segments = path.split("/", -1);
-            // Expected exact segments: "", "maixuanfeng1", "vigil", "releases", "download", "<tag>", "<file.apk>"
+            // Expected exact segments: "", "qhsailing", "vigil", "releases", "download", "<tag>", "<file.apk>"
             if (segments.length != 7) return false;
             if (!"".equals(segments[0])
-                    || !"maixuanfeng1".equals(segments[1])
+                    || !"qhsailing".equals(segments[1])
                     || !"vigil".equals(segments[2])
                     || !"releases".equals(segments[3])
                     || !"download".equals(segments[4])) {
