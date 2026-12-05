@@ -1,9 +1,10 @@
 <div align="center">
   <img src="docs/assets/vigil-logo.svg" width="96" height="96" alt="Vigil 图标" />
   <h1>Vigil</h1>
-  <p><strong>HyperOS 推送与后台状态只读体检工具——帮你快速查清通知延迟原因，并一键直达对应系统设置。</strong></p>
+  <p><strong>免 Root 的 HyperOS 推送与后台只读体检工具——不解锁 BL、不改系统，快速查清通知延迟原因并直达对应系统设置。</strong></p>
   <p>
     <a href="https://github.com/qhsailing/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/qhsailing/vigil?style=flat-square&label=Release" alt="最新版本" /></a>
+    <img src="https://img.shields.io/badge/Root-Not%20Required-2E7D32?style=flat-square" alt="无需 Root" />
     <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/qhsailing/vigil?style=flat-square" alt="MIT 许可协议" /></a>
   </p>
@@ -16,14 +17,22 @@
 
 ---
 
+## 专为免 Root 的 HyperOS 主力机设计
+
+如果手机已经解锁并 Root，市面上有不少基于 Root / LSPosed 的模块可以直接 Hook 系统服务、修改后台限制策略。Vigil 面向的是不打算解锁 Bootloader 或 Root 的日常主力机——在不影响保修、银行/支付风控和正常 OTA 的前提下，帮你把模糊的推送与后台状态彻底看清，并按最短路径配好系统原生设置。
+
+Vigil 坚持严格只读与零后台常驻：基础检查与设置直达安装即用；即使为了自动读取 FCM 实时连接状态而完成可选的[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)（支持 Shizuku 或电脑 ADB），生效后也可以立刻停掉 Shizuku，并彻底关闭无线调试与开发者选项。
+
+---
+
 ## 能做什么
 
 - **查看 FCM 实时连接状态**：严格区分 `已连接` / `已断开` / `未知`，支持控制中心快捷磁贴，以及一键直达 Google Play 服务 FCM 诊断页。
 - **集中体检应用的推送与后台状态**：在一处检查关注应用的 HyperOS 自启动、省电无限制名单与 Doze 豁免、后台任务锁定、通知权限和强行停止状态。
 - **一键直达对应系统设置**：发现异常项后直接跳转到该应用的通知、电池、应用详情或任务锁定管理页，不用层层翻找菜单。
-- **严格只读、零后台常驻**：免 Root，无前台服务、无常驻通知、无后台轮询；完成可选的一次性诊断授权后，即可停掉 Shizuku 并彻底关闭无线调试与开发者选项。
+- **零后台常驻**：无前台服务、无常驻通知、无后台轮询或唤醒锁。
 
-支持 Android 13（API 33）及以上系统；基础检查和系统设置入口装上即可使用，要自动读取 FCM 连接状态则需要先完成[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
+支持 Android 13（API 33）及以上系统；基础检查装上即可使用，自动读取 FCM 连接状态需要完成可选的[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
 
 | 维度 | 检测内容与来源 | 快捷操作与边界说明 |
 | --- | --- | --- |

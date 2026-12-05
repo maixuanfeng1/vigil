@@ -1,9 +1,10 @@
 <div align="center">
   <img src="docs/assets/vigil-logo.svg" width="96" height="96" alt="Vigil logo" />
   <h1>Vigil</h1>
-  <p><strong>Read-only push and background diagnostics for HyperOS — see why notifications are delayed and jump straight to system settings.</strong></p>
+  <p><strong>No-root, read-only push and background diagnostics for HyperOS — see why notifications are delayed and jump straight to the right system settings.</strong></p>
   <p>
     <a href="https://github.com/qhsailing/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/qhsailing/vigil?style=flat-square&label=Release" alt="Latest Release" /></a>
+    <img src="https://img.shields.io/badge/Root-Not%20Required-2E7D32?style=flat-square" alt="No root required" />
     <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/qhsailing/vigil?style=flat-square" alt="MIT License" /></a>
   </p>
@@ -16,14 +17,22 @@
 
 ---
 
+## Built for unrooted HyperOS devices
+
+If your phone is already rooted, Magisk and LSPosed modules can hook system services and override HyperOS background restrictions directly. Vigil is built for everyone else — daily-driver HyperOS devices with a locked bootloader and no root, where you want clear push diagnostics without risking banking apps, warranty, or OTA updates.
+
+Vigil stays strictly read-only and never runs in the background. Basic checks and settings shortcuts work out of the box, and after an optional [one-time diagnostic grant](docs/DIRECT_DIAGNOSTIC_ACCESS.md) via Shizuku or ADB for live FCM status, you can stop Shizuku and turn off wireless debugging and Developer options completely.
+
+---
+
 ## What Vigil does
 
 - **Check live FCM connection status** — clearly distinguishes `Connected`, `Disconnected`, and `Unknown`, with a Quick Settings tile and one-tap shortcut to Google Play services’ FCM diagnostics.
 - **Inspect per-app push & background settings** — checks HyperOS Autostart, battery no-restrictions (`MILLET_NO_RESTRICT_APP`) and Doze exemption, Recents task lock (`locked_apps`), notification permission, and force-stopped state in one place.
 - **Jump straight to the exact system page** — deep-links directly to each watched app’s notification, battery, app info, and HyperOS lock-task settings instead of hunting through menus.
-- **Stay read-only and zero-background** — no root, no foreground service, no persistent notification, and no background timers; after optional one-time diagnostic setup, you can stop Shizuku and turn off wireless debugging and Developer options completely.
+- **Zero-background design** — no foreground service, no persistent notification, and no background timers or wake locks.
 
-Basic app checks and settings shortcuts work out of the box on Android 13 (API 33) and newer. Automatic FCM status requires [one-time diagnostic access](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
+Supports Android 13 (API 33) and newer. Basic checks work immediately; automatic FCM status uses the optional [one-time diagnostic grant](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
 
 | Check | What Vigil reads | Shortcuts and details |
 | --- | --- | --- |
