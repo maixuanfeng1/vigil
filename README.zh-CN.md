@@ -1,10 +1,11 @@
 <div align="center">
   <img src="docs/assets/vigil-logo.svg" width="96" height="96" alt="Vigil 图标" />
   <h1>Vigil</h1>
-  <p><strong>免 Root 的 HyperOS 推送与后台只读体检工具——不解锁 BL、不改系统，快速查清通知延迟原因并直达对应系统设置。</strong></p>
+  <p><strong>免 Root、零后台的 HyperOS 推送体检工具——下拉快捷磁贴随时看 FCM 连接并一键唤醒，快速查清通知延迟原因并直达对应系统设置。</strong></p>
   <p>
     <a href="https://github.com/qhsailing/vigil/releases/latest"><img src="https://img.shields.io/github/v/release/qhsailing/vigil?style=flat-square&label=Release" alt="最新版本" /></a>
     <img src="https://img.shields.io/badge/Root-Not%20Required-2E7D32?style=flat-square" alt="无需 Root" />
+    <img src="https://img.shields.io/badge/Background-Zero-00695C?style=flat-square" alt="零后台常驻" />
     <img src="https://img.shields.io/badge/Android-13%2B-3DDC84?style=flat-square" alt="Android 13+" />
     <a href="LICENSE"><img src="https://img.shields.io/github/license/qhsailing/vigil?style=flat-square" alt="MIT 许可协议" /></a>
   </p>
@@ -17,20 +18,21 @@
 
 ---
 
-## 专为免 Root 的 HyperOS 主力机设计
+## 核心优势：免 Root · 零后台 · 快捷磁贴随查随唤醒
 
-如果手机已经解锁并 Root，市面上有不少基于 Root / LSPosed 的模块可以直接 Hook 系统服务、修改后台限制策略。Vigil 面向的是不打算解锁 Bootloader 或 Root 的日常主力机——在不影响保修、银行/支付风控和正常 OTA 的前提下，帮你把模糊的推送与后台状态彻底看清，并按最短路径配好系统原生设置。
+如果手机已经解锁并 Root，可以通过 Magisk / LSPosed 模块直接 Hook 系统服务。Vigil 面向的是不打算解锁 Bootloader 或 Root 的 HyperOS 日常主力机——在不影响保修、银行/支付风控和 OTA、也不多挂一个常驻后台应用的前提下，把推送状态看得明明白白：
 
-Vigil 坚持严格只读与零后台常驻：基础检查与设置直达安装即用；即使为了自动读取 FCM 实时连接状态而完成可选的[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)（支持 Shizuku 或电脑 ADB），生效后也可以立刻停掉 Shizuku，并彻底关闭无线调试与开发者选项。
+- **免 Root，专为锁 BL 主力机设计**：无需解锁 Bootloader，不修改私有系统设置，基础体检与设置直达装上即用；即使为了自动读取 FCM 实时连接状态而完成可选的[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)（支持 Shizuku 或电脑 ADB），生效后即可立刻停掉 Shizuku，并彻底关闭无线调试与开发者选项。
+- **彻底零后台常驻**：无前台服务、无常驻通知栏、无后台轮询与唤醒锁，日常待机零负担，也不用“再挂一个常驻后台应用去盯另一个服务”。
+- **控制中心快捷磁贴，随手查连与一键唤醒**：不用打开 App，下拉控制中心一眼看清 FCM 实时连接状态（`已连接` / `已断开` / `未知`）。磁贴仅在展开控制中心时按需刷新，收起立刻停止；点按一下即可尝试限频心跳唤醒并直接打开 Google Play 服务 FCM 诊断页，把“随手可查、随手可唤”与“零后台”同时做到位。
 
 ---
 
 ## 能做什么
 
-- **查看 FCM 实时连接状态**：严格区分 `已连接` / `已断开` / `未知`，支持控制中心快捷磁贴，以及一键直达 Google Play 服务 FCM 诊断页。
+- **查看 FCM 实时连接状态**：严格区分 `已连接` / `已断开` / `未知`，附带网络可达探测、控制中心快捷磁贴，以及桌面长按快捷方式直达 Google Play 服务 FCM 诊断页。
 - **集中体检应用的推送与后台状态**：在一处检查关注应用的 HyperOS 自启动、省电无限制名单与 Doze 豁免、后台任务锁定、通知权限和强行停止状态。
 - **一键直达对应系统设置**：发现异常项后直接跳转到该应用的通知、电池、应用详情或任务锁定管理页，不用层层翻找菜单。
-- **零后台常驻**：无前台服务、无常驻通知、无后台轮询或唤醒锁。
 
 支持 Android 13（API 33）及以上系统；基础检查装上即可使用，自动读取 FCM 连接状态需要完成可选的[一次性诊断授权](docs/DIRECT_DIAGNOSTIC_ACCESS.md)。
 
