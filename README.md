@@ -22,19 +22,17 @@
 
 If your phone is already rooted, Magisk and LSPosed modules can hook system services directly. Vigil is built for everyone else — unrooted daily-driver HyperOS devices that want clear push visibility and fast recovery without sacrificing battery, banking compatibility, or system cleanliness:
 
-- **No root, locked bootloader friendly** — no bootloader unlock, no Magisk/LSPosed, no OTA or banking-app risks. Basic checks and settings shortcuts work out of the box; even after the optional [one-time diagnostic grant](docs/DIRECT_DIAGNOSTIC_ACCESS.md) via Shizuku or ADB for live FCM status, you can stop Shizuku and turn off wireless debugging and Developer options completely.
-- **Zero-background design** — no foreground service, no persistent notification, no background polling or wake locks, and strictly read-only (never writes to private system settings). You don't need to keep another background watchdog alive just to inspect push health.
+- **No root, locked bootloader friendly** — no bootloader unlock, no Magisk/LSPosed, no private system-setting writes. Basic checks and settings shortcuts work out of the box.
+- **Grant once, then turn everything off** — for automatic live FCM status, complete the optional [one-time diagnostic grant](docs/DIRECT_DIAGNOSTIC_ACCESS.md) via Shizuku or ADB once. After verification, Vigil queries under its own UID so you can stop Shizuku and disable wireless debugging and Developer options completely — avoiding security alerts from banking, payment, or work apps.
+- **Zero-background design** — no foreground service, no persistent notification, no background polling or wake locks. You don't need to keep another background watchdog alive just to inspect push health.
 - **Quick Settings tile — glanceable status & one-tap wakeup** — pull down the notification shade to see live FCM status (`Connected`, `Disconnected`, or `Unknown`) without opening the app. The tile refreshes only while the panel is expanded and stops immediately when collapsed; tapping it triggers a rate-limited heartbeat wakeup and opens Google Play services’ FCM diagnostics directly.
+- **Per-app push health & direct settings shortcuts** — inspect each watched app’s HyperOS Autostart, battery no-restrictions (`MILLET_NO_RESTRICT_APP`) and Doze exemption, Recents task lock (`locked_apps`), notification permission, and force-stopped state on one screen. Apps needing attention sort first with a bottom-nav badge, and each check deep-links straight to that app’s exact notification, battery, app info, or lock-task settings page.
 
 ---
 
-## What Vigil does
+## What Vigil checks
 
-- **Check live FCM connection status** — clearly distinguishes `Connected`, `Disconnected`, and `Unknown`, with network reachability probing, a Quick Settings tile, and a launcher long-press shortcut to Google Play services’ FCM diagnostics.
-- **Inspect per-app push & background settings** — checks HyperOS Autostart, battery no-restrictions (`MILLET_NO_RESTRICT_APP`) and Doze exemption, Recents task lock (`locked_apps`), notification permission, and force-stopped state in one place.
-- **Jump straight to the exact system page** — deep-links directly to each watched app’s notification, battery, app info, and HyperOS lock-task settings instead of hunting through menus.
-
-Supports Android 13 (API 33) and newer. Basic checks work immediately; automatic FCM status uses the optional [one-time diagnostic grant](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
+Supports Android 13 (API 33) and newer. Basic checks and direct settings shortcuts work immediately; automatic FCM status uses the optional [one-time diagnostic grant](docs/DIRECT_DIAGNOSTIC_ACCESS.md).
 
 | Check | What Vigil reads | Shortcuts and details |
 | --- | --- | --- |
